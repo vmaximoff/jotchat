@@ -99,6 +99,10 @@
   function saveMessage(msg) {
     return dbOp('messages', 'readwrite', function(s) { return s.put(msg); });
   }
+    function deleteMessage(msgId) {
+    return dbOp('messages', 'readwrite', function(s) { return s.delete(msgId); });
+  }
+
 
   // --- Медиа ---
   function getMedia(hash) {
@@ -128,9 +132,11 @@
     saveChat: saveChat,
     getMessagesByChat: getMessagesByChat,
     saveMessage: saveMessage,
+    deleteMessage: deleteMessage,
     getMedia: getMedia,
     saveMedia: saveMedia,
     isEnvelopeProcessed: isEnvelopeProcessed,
     markEnvelopeProcessed: markEnvelopeProcessed
   };
 })();
+

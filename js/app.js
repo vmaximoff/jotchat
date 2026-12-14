@@ -173,21 +173,60 @@
 
       var footer = document.createElement('div');
       footer.className = 'msg-footer';
+
+      var timeSpan = document.createElement('span');
       var statusIcon = '';
       if (isOut) {
         statusIcon = m.status === 'sending' ? '⏳' : (m.status === 'error' ? '⚠️' : '✓');
       } else if (m.verified) {
         statusIcon = '🔒';
       }
-      footer.textContent = formatTime(m.sentAt) + ' ' + statusIcon;
-      bubble.appendChild(footer);
+      timeSpan.textContent = formatTime(m.sentAt) + ' ' + statusIcon;
+      footer.appendChild(timeSpan);
 
+      // Кнопка повторной отправки при ошибке
+      if (isOut && m.status === 'error') {
+        var retryBtn = document.createElement('button');
+        retryBtn.textContent = '↻ Повторить';
+        retryBtn.title = m.errorText || 'Повторить отправку';
+        retryBtn.style.cssText = 'background:rgba(229,57,53,0.18); color:#ff6b6b; border:1px solid rgba(229,57,53,0.4); border-radius:6px; padding:1px 6px; font-size:11px; cursor:pointer; margin-left:4px;';
+        (function(idToRetry) {
+          retryBtn.onclick = async function(e) {
+            e.stopPropagation();
+            retryBtn.disabled = true;
+            try {
+              await window.JotChat.Sync.retryMessage(idToRetry);
+              setStatus('Сообщение отправлено');
+            } catch (err) {
+              setStatus('Ошибка повторной отправки: ' + (err.message || err));
+            }
+          };
+        })(m.id);
+        footer.appendChild(retryBtn);
+      }
+
+      // Кнопка удаления сообщения
+      var delBtn = document.createElement('button');
+      delBtn.textContent = '✕';
+      delBtn.title = 'Удалить сообщение';
+      delBtn.style.cssText = 'background:transparent; border:none; color:var(--text-muted); cursor:pointer; font-size:11px; padding:0 3px; opacity:0.65;';
+      (function(idToDelete, cId) {
+        delBtn.onclick = async function(e) {
+          e.stopPropagation();
+          await window.JotChat.DB.deleteMessage(idToDelete);
+          await renderMessages(cId);
+        };
+      })(m.id, chatId);
+      footer.appendChild(delBtn);
+
+      bubble.appendChild(footer);
       row.appendChild(bubble);
       container.appendChild(row);
     }
 
     container.scrollTop = container.scrollHeight;
   }
+
 
   // 3. Отправка текста или сжатого WebP-фото
   async function handleSendText() {

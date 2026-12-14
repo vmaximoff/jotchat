@@ -27,6 +27,14 @@
     return Date.now() + '_' + hex + '.json';
   }
 
+  // Генерация случайного имени изолированного канала для новой визитки
+  function generateChannelPath() {
+    var rand = new Uint8Array(4);
+    crypto.getRandomValues(rand);
+    var hex = Array.from(rand).map(function(b) { return b.toString(16).padStart(2, '0'); }).join('');
+    return 'inbox/ch_' + hex;
+  }
+
   // 1. Создание нового профиля пользователя с нуля
   async function createProfile(nickname, displayName, hubConfig) {
     var keys = await window.JotChat.Crypto.generateIdentityKeys();
@@ -52,24 +60,20 @@
     return profile;
   }
 
+  // 2. Генерация публичной визитки контакта (JOTCHAT_CARD:...) с изолированной подпапкой
+  function buildContactCard(profile, customChannelPath) {
+    var baseHub = Object.assign({}, profile.publicHub || profile.myHub);
+    baseHub.inboxPath = customChannelPath || generateChannelPath();
 
-
-// 2. Генерация публичной визитки контакта (JOTCHAT_CARD:...) с изолированной подпапкой
-function buildContactCard(profile, customChannelPath) {
-  var baseHub = Object.assign({}, profile.publicHub || profile.myHub);
-  baseHub.inboxPath = customChannelPath || generateChannelPath();
-
-  var cardObj = {
-    v: 1,
-    addr: profile.addr,
-    name: profile.name,
-    encPubKey: profile.encPubKey,
-    signPubKey: profile.signPubKey,
-    hub: baseHub
-  };
-  return CARD_PREFIX + utf8ToB64(JSON.stringify(cardObj));
-}
-
+    var cardObj = {
+      v: 1,
+      addr: profile.addr,
+      name: profile.name,
+      encPubKey: profile.encPubKey,
+      signPubKey: profile.signPubKey,
+      hub: baseHub
+    };
+    return CARD_PREFIX + utf8ToB64(JSON.stringify(cardObj));
   }
 
   // 3. Парсинг входящей визитки (из QR-сканера или буфера обмена)
@@ -149,27 +153,24 @@ function buildContactCard(profile, customChannelPath) {
 
     // Дубликат для себя (self-copy), чтобы другие наши устройства увидели исходящее сообщение
     // Не дублируем, если пишем в "Избранное" самому себе
-if (recipientContact.addr !== myProfile.addr && myProfile.myHub) {
-  var messageSelfCopy = Object.assign({}, messageForRecipient, { isSelfCopy: true });
-  var myAsRecipient = {
-    addr: myProfile.addr,
-    encPubKey: myProfile.encPubKey
-  };
-  var selfEnvelope = await Crypto.sealEnvelope(
-    messageSelfCopy,
-    myAsRecipient,
-    myProfile
-  );
-  var selfHub = Object.assign({}, myProfile.myHub, { inboxPath: 'inbox/self' });
-  tasks.push({
-    targetHub: selfHub,
-    filename: generateEnvelopeFilename(),
-    envelope: selfEnvelope
-  });
-}
-
-    
-  
+    if (recipientContact.addr !== myProfile.addr && myProfile.myHub) {
+      var messageSelfCopy = Object.assign({}, messageForRecipient, { isSelfCopy: true });
+      var myAsRecipient = {
+        addr: myProfile.addr,
+        encPubKey: myProfile.encPubKey
+      };
+      var selfEnvelope = await Crypto.sealEnvelope(
+        messageSelfCopy,
+        myAsRecipient,
+        myProfile
+      );
+      var selfHub = Object.assign({}, myProfile.myHub, { inboxPath: 'inbox/self' });
+      tasks.push({
+        targetHub: selfHub,
+        filename: generateEnvelopeFilename(),
+        envelope: selfEnvelope
+      });
+    }
 
     return {
       localMessage: Object.assign({}, messageForRecipient, { chatId: recipientContact.addr }),
@@ -186,3 +187,4 @@ if (recipientContact.addr !== myProfile.addr && myProfile.myHub) {
     prepareOutgoingPackets: prepareOutgoingPackets
   };
 })();
+

@@ -44,8 +44,11 @@
 
     var contacts = await DB.getAllContacts();
     var recipient = (recipientAddr === myProfile.addr)
-      ? myProfile
+      ? Object.assign({}, myProfile, {
+          hub: Object.assign({}, myProfile.myHub, { inboxPath: 'inbox/self' })
+        })
       : contacts.find(function(c) { return c.addr === recipientAddr; });
+
 
 
     if (!recipient) throw new Error('Контакт не найден: ' + recipientAddr);

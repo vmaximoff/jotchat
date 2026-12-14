@@ -182,6 +182,32 @@
             msg.verified = unsealed.verified;
             msg.status = 'received';
 
+            // Если отправителя ещё нет в локальных контактах — пробуем подтянуть его профиль из users/ текущего хаба
+            if (!msg.isSelfCopy && msg.from !== myProfile.addr && !contactsMap[msg.from]) {
+              var senderNick = msg.from.split('@')[0];
+              if (driver.checkUserRecord) {
+                var hubUser = await driver.checkUserRecord(myProfile.myHub, senderNick).catch(function() { return null; });
+                if (hubUser && hubUser.encPubKey) {
+                  var autoContact = {
+                    addr: hubUser.addr || msg.from,
+                    name: hubUser.name || msg.fromName || senderNick,
+                    encPubKey: hubUser.encPubKey,
+                    signPubKey: hubUser.signPubKey || unsealed.senderSignPub || null,
+                    hub: Object.assign({}, myProfile.publicHub || myProfile.myHub, {
+                      inboxPath: 'inbox/ch_' + senderNick
+                    }),
+                    addedAt: Date.now()
+                  };
+                  await DB.saveContact(autoContact);
+                  contactsMap[msg.from] = autoContact;
+                }
+              }
+            }
+
+
+
+
+            
             // Извлекаем медиавложения в локальное хранилище
             if (Array.isArray(msg.attachments)) {
               for (var a = 0; a < msg.attachments.length; a++) {

@@ -364,8 +364,78 @@
   }
 }
 
+//
+  async function renderHubDirectory() {
+  var listBox = document.getElementById('hubUsersList');
+  var btn = document.getElementById('loadHubUsersBtn');
+  if (!listBox) return;
 
-  
+  var profile = await window.JotChat.DB.getProfile();
+  if (!profile || !profile.myHub) {
+    alert('Сначала настройте свой облачный хаб в профиле');
+    return;
+  }
+
+  btn.disabled = true;
+  listBox.style.display = 'flex';
+  listBox.innerHTML = '<div style="font-size:12.5px; color:var(--text-muted); text-align:center; padding:8px;">Загрузка списка участников...</div>';
+
+  try {
+    var driver = window.JotChat.Drivers[profile.myHub.provider];
+    var users = await driver.listHubUsers(profile.myHub);
+
+    // Исключаем самого себя из списка
+    var others = users.filter(function(u) {
+      return u && u.addr && u.addr !== profile.addr && u.encPubKey;
+    });
+
+    if (others.length === 0) {
+      listBox.innerHTML = '<div style="font-size:12.5px; color:var(--text-muted); text-align:center; padding:8px;">Других участников в этом хабе пока нет</div>';
+      return;
+    }
+
+    listBox.innerHTML = '';
+    others.forEach(function(u) {
+      var row = document.createElement('div');
+      row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; padding:8px 10px; background:var(--bg); border:1px solid var(--border); border-radius:10px; gap:8px;';
+
+      var info = document.createElement('div');
+      info.style.minWidth = '0';
+      info.innerHTML =
+        '<div style="font-weight:600; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + escapeHtml(u.name || u.addr) + '</div>' +
+        '<div style="font-size:11.5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + escapeHtml(u.addr) + '</div>';
+
+      var addBtn = document.createElement('button');
+      addBtn.className = 'btn-primary';
+      addBtn.style.cssText = 'padding:6px 12px; font-size:12.5px; flex-shrink:0;';
+      addBtn.textContent = 'Написать';
+      addBtn.onclick = async function() {
+        // Собираем локальный контакт, подставляя реквизиты текущего общего хаба
+        await window.JotChat.DB.saveContact({
+          addr: u.addr,
+          name: u.name || u.addr.split('@')[0],
+          encPubKey: u.encPubKey,
+          signPubKey: u.signPubKey || null,
+          hub: profile.publicHub || profile.myHub,
+          addedAt: Date.now()
+        });
+        stopQrCamera();
+        document.getElementById('addContactModal').classList.remove('open');
+        await renderChatList();
+        await openChat(u.addr);
+        setStatus('Контакт добавлен из хаба: ' + (u.name || u.addr));
+      };
+
+      row.appendChild(info);
+      row.appendChild(addBtn);
+      listBox.appendChild(row);
+    });
+  } catch (e) {
+    listBox.innerHTML = '<div style="font-size:12.5px; color:var(--danger); text-align:center; padding:8px;">Ошибка загрузки: ' + escapeHtml(e.message || e) + '</div>';
+  } finally {
+    btn.disabled = false;
+  }
+}
 // 5. Моя QR-визитка и сканер контактов
 async function showMyQrModal() {
 var profile = await window.JotChat.DB.getProfile();
@@ -392,33 +462,43 @@ qrMediaStream = null;
 var vid = document.getElementById('qrVideo');
 if (vid) { vid.srcObject = null; vid.style.display = 'none'; }
 }
+
 async function openAddContactModal() {
-document.getElementById('contactCardInput').value = '';
-document.getElementById('addContactModal').classList.add('open');
-if ('BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-try {
-var detector = new BarcodeDetector({ formats: ['qr_code'] });
-qrMediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-var vid = document.getElementById('qrVideo');
-vid.srcObject = qrMediaStream;
-vid.style.display = 'block';
-await vid.play();
-var scanTick = async function() {
-if (!qrMediaStream) return;
-try {
-var codes = await detector.detect(vid);
-if (codes && codes.length > 0 && codes[0].rawValue) {
-document.getElementById('contactCardInput').value = codes[0].rawValue;
-await saveNewContact();
-return;
+  document.getElementById('contactCardInput').value = '';
+  var hubList = document.getElementById('hubUsersList');
+  if (hubList) {
+    hubList.style.display = 'none';
+    hubList.innerHTML = '';
+  }
+  document.getElementById('addContactModal').classList.add('open');
+
+  if ('BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    try {
+      var detector = new BarcodeDetector({ formats: ['qr_code'] });
+      qrMediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      var vid = document.getElementById('qrVideo');
+      vid.srcObject = qrMediaStream;
+      vid.style.display = 'block';
+      await vid.play();
+
+      var scanTick = async function() {
+        if (!qrMediaStream) return;
+        try {
+          var codes = await detector.detect(vid);
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            document.getElementById('contactCardInput').value = codes[0].rawValue;
+            await saveNewContact();
+            return;
+          }
+        } catch (e) {}
+        requestAnimationFrame(scanTick);
+      };
+      requestAnimationFrame(scanTick);
+    } catch (e) {}
+  }
 }
-} catch (e) {}
-requestAnimationFrame(scanTick);
-};
-requestAnimationFrame(scanTick);
-} catch (e) {}
-}
-}
+
+  
 async function saveNewContact() {
 var raw = document.getElementById('contactCardInput').value;
 try {
@@ -460,13 +540,18 @@ document.getElementById('myQrBtn').onclick = showMyQrModal;
 document.getElementById('closeMyQrBtn').onclick = function() {
 document.getElementById('myQrModal').classList.remove('open');
 };
-document.getElementById('addContactBtn').onclick = openAddContactModal;
+
+  document.getElementById('addContactBtn').onclick = openAddContactModal;
 document.getElementById('emptyAddContactBtn').onclick = openAddContactModal;
 document.getElementById('closeAddContactBtn').onclick = function() {
-stopQrCamera();
-document.getElementById('addContactModal').classList.remove('open');
+  stopQrCamera();
+  document.getElementById('addContactModal').classList.remove('open');
 };
 document.getElementById('saveContactBtn').onclick = saveNewContact;
+document.getElementById('loadHubUsersBtn').onclick = renderHubDirectory;
+
+
+  
 document.getElementById('sendMsgBtn').onclick = handleSendText;
 document.getElementById('messageInput').onkeydown = function(e) {
 if (e.key === 'Enter' && !e.shiftKey) {
@@ -527,3 +612,7 @@ startSyncLoop();
 }
 });
 })();
+
+
+
+

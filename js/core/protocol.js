@@ -60,23 +60,51 @@
     return profile;
   }
 
-  // 2. Генерация публичной визитки контакта (JOTCHAT_CARD:...) с изолированной подпапкой
+   // Стандартный заголовок SPKI для P-256 (36 символов Base64), который можно не дублировать в QR
+  var P256_SPKI_PREFIX = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE';
+
+  function stripSpkiPrefix(b64) {
+    return (b64 && b64.indexOf(P256_SPKI_PREFIX) === 0)
+      ? b64.slice(P256_SPKI_PREFIX.length)
+      : b64;
+  }
+
+  function restoreSpkiPrefix(shortB64) {
+    if (!shortB64) return null;
+    return shortB64.length === 88 ? (P256_SPKI_PREFIX + shortB64) : shortB64;
+  }
+
+  // 2. Генерация компактной публичной визитки (JOTCHAT_CARD:...) — ~350-450 байт, легко влезает в QR
   function buildContactCard(profile, customChannelPath) {
-    var baseHub = Object.assign({}, profile.publicHub || profile.myHub);
-    baseHub.inboxPath = customChannelPath || generateChannelPath();
+    var srcHub = profile.publicHub || profile.myHub || {};
+    var channel = customChannelPath || generateChannelPath();
+
+    // Упаковываем реквизиты облака в компактный массив: [provider, inboxPath, ...credentials]
+    var compactHub = [srcHub.provider, channel];
+    if (srcHub.provider === 'dropbox') {
+      if (srcHub.accessToken && !srcHub.refreshToken) {
+        compactHub.push('w', srcHub.accessToken); // Write-only токен
+      } else {
+        compactHub.push('r', srcHub.appKey, srcHub.refreshToken); // PKCE Refresh
+      }
+    } else if (srcHub.provider === 'yandex') {
+      compactHub.push(srcHub.token, srcHub.proxy || '');
+    } else if (srcHub.provider === 'github') {
+      compactHub.push(srcHub.owner, srcHub.repo, srcHub.token);
+    }
 
     var cardObj = {
-      v: 1,
-      addr: profile.addr,
-      name: profile.name,
-      encPubKey: profile.encPubKey,
-      signPubKey: profile.signPubKey,
-      hub: baseHub
+      v: 2,
+      a: profile.addr,
+      n: profile.name,
+      e: stripSpkiPrefix(profile.encPubKey),
+      s: stripSpkiPrefix(profile.signPubKey),
+      h: compactHub
     };
     return CARD_PREFIX + utf8ToB64(JSON.stringify(cardObj));
   }
 
-  // 3. Парсинг входящей визитки (из QR-сканера или буфера обмена)
+  // 3. Парсинг входящей визитки (поддерживает компактную v2 и старую v1)
   function parseContactCard(rawString) {
     var clean = (rawString || '').trim();
     if (clean.indexOf(CARD_PREFIX) !== 0) {
@@ -85,6 +113,43 @@
     var jsonStr = b64ToUtf8(clean.slice(CARD_PREFIX.length));
     var card = JSON.parse(jsonStr);
 
+    // Компактный формат v2
+    if (card.v === 2 && Array.isArray(card.h)) {
+      var hArr = card.h;
+      var prov = hArr[0];
+      var hubObj = { provider: prov, inboxPath: hArr[1] || 'inbox' };
+
+      if (prov === 'dropbox') {
+        if (hArr[2] === 'w') {
+          hubObj.accessToken = hArr[3];
+        } else {
+          hubObj.appKey = hArr[3];
+          hubObj.refreshToken = hArr[4];
+        }
+      } else if (prov === 'yandex') {
+        hubObj.token = hArr[2];
+        if (hArr[3]) hubObj.proxy = hArr[3];
+      } else if (prov === 'github') {
+        hubObj.owner = hArr[2];
+        hubObj.repo = hArr[3];
+        hubObj.token = hArr[4];
+      }
+
+      if (!card.a || !card.e || !prov) {
+        throw new Error('Визитка v2 повреждена');
+      }
+
+      return {
+        addr: card.a,
+        name: card.n || card.a.split('@')[0],
+        encPubKey: restoreSpkiPrefix(card.e),
+        signPubKey: restoreSpkiPrefix(card.s),
+        hub: hubObj,
+        addedAt: Date.now()
+      };
+    }
+
+    // Обратная совместимость со старым форматом v1
     if (!card.addr || !card.encPubKey || !card.hub || !card.hub.provider) {
       throw new Error('Визитка повреждена или не содержит реквизитов облака');
     }
@@ -97,6 +162,7 @@
       addedAt: Date.now()
     };
   }
+
 
   // 4. Экспорт/импорт приватных ключей профиля для переноса на второе устройство (телефон <-> ПК)
   function exportSecretIdentity(profile) {

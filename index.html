@@ -4,6 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta id="metaThemeColor" name="theme-color" content="#17212b">
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+
+  
   <title>JotChat — E2EE Dead-Drop Messenger</title>
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="css/chat.css">
@@ -196,5 +202,18 @@
 <script src="js/transport/drivers.js"></script>
 <script src="js/transport/sync-manager.js"></script>
 <script src="js/app.js"></script>
+
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function() {
+      navigator.serviceWorker.register('./sw.js')
+        .then(function(reg) { window.swRegistration = reg; })
+        .catch(function(err) { console.warn('SW reg failed:', err); });
+    });
+  }
+</script>
+
+
 </body>
 </html>

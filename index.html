@@ -164,21 +164,25 @@
       </div>
     </div>
 
-    <!-- Поля Dropbox -->
-    <div id="hubDropboxFields" style="display:none; flex-direction:column; gap:8px;">
-      <div>
-        <label class="field-label">Dropbox App Key</label>
-        <input type="text" class="text-input" id="dbxHubAppKey" placeholder="app_key">
-      </div>
-      <div>
-        <label class="field-label">Dropbox Refresh Token (для приёма и очистки)</label>
-        <input type="password" class="text-input" id="dbxHubRefresh" placeholder="refresh_token">
-      </div>
-      <div>
-        <label class="field-label">Write-Only токен для визитки (опционально)</label>
-        <input type="password" class="text-input" id="dbxPublicWriteToken" placeholder="Токен только с правом files.content.write">
-      </div>
-    </div>
+<!-- Поля Dropbox -->
+<div id="hubDropboxFields" style="display:none; flex-direction:column; gap:8px;">
+  <div>
+    <label class="field-label">Dropbox App Key</label>
+    <input type="text" class="text-input" id="dbxHubAppKey" placeholder="app_key">
+  </div>
+  <button type="button" class="btn-secondary" id="dbxOAuthBtn" style="width:100%;">
+    🔑 Подключить Dropbox (OAuth)
+  </button>
+  <div>
+    <label class="field-label">Dropbox Refresh Token (заполняется автоматически)</label>
+    <input type="password" class="text-input" id="dbxHubRefresh" placeholder="refresh_token">
+  </div>
+  <div>
+    <label class="field-label">Write-Only токен для визитки (опционально)</label>
+    <input type="password" class="text-input" id="dbxPublicWriteToken" placeholder="Токен только с правом files.content.write">
+  </div>
+</div>
+
 
     <!-- Поля GitHub -->
     <div id="hubGithubFields" style="display:none; flex-direction:column; gap:8px;">

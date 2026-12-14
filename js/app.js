@@ -125,66 +125,75 @@
     await renderMessages(chatId);
   }
 
-  async function renderMessages(chatId) {
-    if (!chatId || chatId !== currentChatId) return;
-    var DB = window.JotChat.DB;
-    var profile = await DB.getProfile();
-    var msgs = await DB.getMessagesByChat(chatId);
-    var container = document.getElementById('messagesContainer');
-    container.innerHTML = '';
+ 
+async function renderMessages(chatId) {
+  if (!chatId || chatId !== currentChatId) return;
+  var DB = window.JotChat.DB;
+  var profile = await DB.getProfile();
+  var msgs = await DB.getMessagesByChat(chatId);
+  var container = document.getElementById('messagesContainer');
+  container.innerHTML = '';
 
-    for (var i = 0; i < msgs.length; i++) {
-      var m = msgs[i];
-      var isOut = profile && (m.from === profile.addr || m.isSelfCopy);
+  for (var i = 0; i < msgs.length; i++) {
+    var m = msgs[i];
+    var isOut = profile && (m.from === profile.addr || m.isSelfCopy);
 
-      var row = document.createElement('div');
-      row.className = 'msg-row ' + (isOut ? 'out' : 'in');
+    var row = document.createElement('div');
+    row.className = 'msg-row ' + (isOut ? 'out' : 'in');
 
-      var bubble = document.createElement('div');
-      bubble.className = 'msg-bubble';
+    var bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
 
-      // Рендер вложений (WebP-картинки из таблицы media)
-      if (Array.isArray(m.attachments)) {
-        for (var a = 0; a < m.attachments.length; a++) {
-          var att = m.attachments[a];
-          var mediaRec = att.hash ? await DB.getMedia(att.hash) : null;
-          var src = (mediaRec && mediaRec.dataUrl) || (att.dataBase64 ? 'data:image/webp;base64,' + att.dataBase64 : '');
-          if (src) {
+    // Рендер вложений (WebP-картинки из таблицы media) с открытием в лайтбоксе по клику
+    if (Array.isArray(m.attachments)) {
+      for (var a = 0; a < m.attachments.length; a++) {
+        var att = m.attachments[a];
+        var mediaRec = att.hash ? await DB.getMedia(att.hash) : null;
+        var src = (mediaRec && mediaRec.dataUrl) || (att.dataBase64 ? 'data:image/webp;base64,' + att.dataBase64 : '');
+        if (src) {
+          (function(imgSrc) {
             var img = document.createElement('img');
             img.className = 'msg-img';
-            img.src = src;
+            img.src = imgSrc;
+            img.onclick = function() {
+              document.getElementById('lightboxImg').src = imgSrc;
+              document.getElementById('lightboxModal').classList.add('open');
+            };
             bubble.appendChild(img);
-          }
+          })(src);
         }
       }
-
-      if (m.text) {
-        var textDiv = document.createElement('div');
-        if (typeof renderRichInline === 'function') {
-          renderRichInline(textDiv, m.text, true);
-        } else {
-          textDiv.textContent = m.text;
-        }
-        bubble.appendChild(textDiv);
-      }
-
-      var footer = document.createElement('div');
-      footer.className = 'msg-footer';
-      var statusIcon = '';
-      if (isOut) {
-        statusIcon = m.status === 'sending' ? '⏳' : (m.status === 'error' ? '⚠️' : '✓');
-      } else if (m.verified) {
-        statusIcon = '🔒';
-      }
-      footer.textContent = formatTime(m.sentAt) + ' ' + statusIcon;
-      bubble.appendChild(footer);
-
-      row.appendChild(bubble);
-      container.appendChild(row);
     }
 
-    container.scrollTop = container.scrollHeight;
+    if (m.text) {
+      var textDiv = document.createElement('div');
+      if (typeof renderRichInline === 'function') {
+        renderRichInline(textDiv, m.text, true);
+      } else {
+        textDiv.textContent = m.text;
+      }
+      bubble.appendChild(textDiv);
+    }
+
+    var footer = document.createElement('div');
+    footer.className = 'msg-footer';
+    var statusIcon = '';
+    if (isOut) {
+      statusIcon = m.status === 'sending' ? '⏳' : (m.status === 'error' ? '⚠️' : '✓');
+    } else if (m.verified) {
+      statusIcon = '🔒';
+    }
+    footer.textContent = formatTime(m.sentAt) + ' ' + statusIcon;
+    bubble.appendChild(footer);
+
+    row.appendChild(bubble);
+    container.appendChild(row);
   }
+
+  container.scrollTop = container.scrollHeight;
+}
+
+  
 
   // 3. Отправка текста или сжатого WebP-фото
   async function handleSendText() {
@@ -543,91 +552,118 @@ if (currentChatId) await renderMessages(currentChatId);
 });
 setStatus('Онлайн • E2EE активно');
 }
+  
 // Привязка событий DOM
 document.addEventListener('DOMContentLoaded', async function() {
-await window.JotChat.DB.initDB();
-document.getElementById('hubProvider').onchange = function(e) { toggleHubFields(e.target.value); };
-document.getElementById('openProfileBtn').onclick = openProfileModal;
-document.getElementById('closeProfileBtn').onclick = function() {
-document.getElementById('profileModal').classList.remove('open');
-};
-document.getElementById('saveProfileBtn').onclick = saveProfileSettings;
-document.getElementById('myQrBtn').onclick = showMyQrModal;
-document.getElementById('closeMyQrBtn').onclick = function() {
-document.getElementById('myQrModal').classList.remove('open');
-};
+  await window.JotChat.DB.initDB();
+
+  document.getElementById('hubProvider').onchange = function(e) { toggleHubFields(e.target.value); };
+  document.getElementById('openProfileBtn').onclick = openProfileModal;
+  document.getElementById('closeProfileBtn').onclick = function() {
+    document.getElementById('profileModal').classList.remove('open');
+  };
+  document.getElementById('saveProfileBtn').onclick = saveProfileSettings;
+
+  document.getElementById('myQrBtn').onclick = showMyQrModal;
+  document.getElementById('closeMyQrBtn').onclick = function() {
+    document.getElementById('myQrModal').classList.remove('open');
+  };
 
   document.getElementById('addContactBtn').onclick = openAddContactModal;
-document.getElementById('emptyAddContactBtn').onclick = openAddContactModal;
-document.getElementById('closeAddContactBtn').onclick = function() {
-  stopQrCamera();
-  document.getElementById('addContactModal').classList.remove('open');
-};
-document.getElementById('saveContactBtn').onclick = saveNewContact;
-document.getElementById('loadHubUsersBtn').onclick = renderHubDirectory;
+  document.getElementById('emptyAddContactBtn').onclick = openAddContactModal;
+  document.getElementById('closeAddContactBtn').onclick = function() {
+    stopQrCamera();
+    document.getElementById('addContactModal').classList.remove('open');
+  };
+  document.getElementById('saveContactBtn').onclick = saveNewContact;
+  document.getElementById('loadHubUsersBtn').onclick = renderHubDirectory;
 
+  // Лайтбокс просмотра фото
+  document.getElementById('closeLightboxBtn').onclick = function() {
+    document.getElementById('lightboxModal').classList.remove('open');
+  };
+  document.getElementById('lightboxModal').onclick = function(e) {
+    if (e.target.id === 'lightboxModal') {
+      document.getElementById('lightboxModal').classList.remove('open');
+    }
+  };
+  document.getElementById('copyLightboxBtn').onclick = async function() {
+    var src = document.getElementById('lightboxImg').src;
+    if (typeof copyImageToClipboard === 'function' && await copyImageToClipboard(src)) {
+      setStatus('Фото скопировано в буфер обмена');
+    } else {
+      alert('Не удалось скопировать изображение');
+    }
+  };
 
-  
-document.getElementById('sendMsgBtn').onclick = handleSendText;
-document.getElementById('messageInput').onkeydown = function(e) {
-if (e.key === 'Enter' && !e.shiftKey) {
-e.preventDefault();
-handleSendText();
-}
-};
-document.getElementById('attachPhotoBtn').onclick = function() {
-document.getElementById('attachPhotoInput').click();
-};
-document.getElementById('attachPhotoInput').onchange = function(e) {
-if (e.target.files[0]) handleAttachPhoto(e.target.files[0]);
-e.target.value = '';
-};
-document.getElementById('mobileBackBtn').onclick = function() {
-currentChatId = null;
-window.JotChat.Sync.setActiveChat(null);
-document.getElementById('appShell').classList.remove('chat-open');
-};
-document.getElementById('chatSearchInput').oninput = function(e) {
-renderChatList(e.target.value);
-};
-document.getElementById('themeToggleBtn').onclick = function() {
-document.body.classList.toggle('dark');
-};
-document.getElementById('forceSyncBtn').onclick = function() {
-setStatus('Проверка входящих...');
-window.JotChat.Sync.pollInbox();
-};
-// Экспорт и импорт приватных ключей профиля (синхронизация между телефоном и ПК)
-document.getElementById('exportSecretBtn').onclick = async function() {
-var profile = await window.JotChat.DB.getProfile();
-if (!profile) return;
-var secretStr = window.JotChat.Protocol.exportSecretIdentity(profile);
-await navigator.clipboard.writeText(secretStr);
-alert('Секретный ключ профиля скопирован! Передайте его на ваше второе устройство (не показывайте посторонним).');
-};
-document.getElementById('importSecretBtn').onclick = async function() {
-var raw = prompt('Вставьте строку JOTCHAT_SECRET:... с вашего первого устройства:');
-if (!raw) return;
-try {
-await window.JotChat.Protocol.importSecretIdentity(raw);
-document.getElementById('profileModal').classList.remove('open');
-await renderChatList();
-startSyncLoop();
-setStatus('Профиль восстановлен');
-} catch (e) {
-alert(e.message);
-}
-};
-var profile = await window.JotChat.DB.getProfile();
-if (!profile) {
-setStatus('Требуется настройка профиля');
-openProfileModal();
-} else {
-await renderChatList();
-startSyncLoop();
-}
+  document.getElementById('sendMsgBtn').onclick = handleSendText;
+  document.getElementById('messageInput').onkeydown = function(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSendText();
+    }
+  };
+
+  document.getElementById('attachPhotoBtn').onclick = function() {
+    document.getElementById('attachPhotoInput').click();
+  };
+  document.getElementById('attachPhotoInput').onchange = function(e) {
+    if (e.target.files[0]) handleAttachPhoto(e.target.files[0]);
+    e.target.value = '';
+  };
+
+  document.getElementById('mobileBackBtn').onclick = function() {
+    currentChatId = null;
+    window.JotChat.Sync.setActiveChat(null);
+    document.getElementById('appShell').classList.remove('chat-open');
+  };
+
+  document.getElementById('chatSearchInput').oninput = function(e) {
+    renderChatList(e.target.value);
+  };
+
+  document.getElementById('themeToggleBtn').onclick = function() {
+    document.body.classList.toggle('dark');
+  };
+
+  document.getElementById('forceSyncBtn').onclick = function() {
+    setStatus('Проверка входящих...');
+    window.JotChat.Sync.pollInbox();
+  };
+
+  // Экспорт и импорт приватных ключей профиля (синхронизация между телефоном и ПК)
+  document.getElementById('exportSecretBtn').onclick = async function() {
+    var profile = await window.JotChat.DB.getProfile();
+    if (!profile) return;
+    var secretStr = window.JotChat.Protocol.exportSecretIdentity(profile);
+    await navigator.clipboard.writeText(secretStr);
+    alert('Секретный ключ профиля скопирован! Передайте его на ваше второе устройство (не показывайте посторонним).');
+  };
+
+  document.getElementById('importSecretBtn').onclick = async function() {
+    var raw = prompt('Вставьте строку JOTCHAT_SECRET:... с вашего первого устройства:');
+    if (!raw) return;
+    try {
+      await window.JotChat.Protocol.importSecretIdentity(raw);
+      document.getElementById('profileModal').classList.remove('open');
+      await renderChatList();
+      startSyncLoop();
+      setStatus('Профиль восстановлен');
+    } catch (e) {
+      alert(e.message);
+    }
+  };
+
+  var profile = await window.JotChat.DB.getProfile();
+  if (!profile) {
+    setStatus('Требуется настройка профиля');
+    openProfileModal();
+  } else {
+    await renderChatList();
+    startSyncLoop();
+  }
 });
-})();
+
 
 
 

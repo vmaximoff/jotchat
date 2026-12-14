@@ -152,17 +152,25 @@
       </select>
     </div>
 
-    <!-- Поля Яндекс Диска -->
-    <div id="hubYandexFields" style="display:flex; flex-direction:column; gap:8px;">
-      <div>
-        <label class="field-label">OAuth-токен Яндекс Диска (права app_folder)</label>
-        <input type="password" class="text-input" id="ydHubToken" placeholder="y0_AgAAAA...">
-      </div>
-      <div>
-        <label class="field-label">CORS-прокси (если нужен для браузера)</label>
-        <input type="text" class="text-input" id="ydHubProxy" placeholder="https://workers.dev">
-      </div>
-    </div>
+<!-- Поля Яндекс Диска -->
+<div id="hubYandexFields" style="display:flex; flex-direction:column; gap:8px;">
+  <div>
+    <label class="field-label">ClientID приложения (из oauth.yandex.ru)</label>
+    <input type="text" class="text-input" id="ydHubClientId" placeholder="например: 8a1b2c3d4e5f...">
+  </div>
+  <button type="button" class="btn-secondary" id="ydOAuthBtn" style="width:100%;">
+    🔑 Подключить Яндекс Диск (OAuth)
+  </button>
+  <div>
+    <label class="field-label">OAuth-токен Яндекс Диска (заполняется автоматически)</label>
+    <input type="password" class="text-input" id="ydHubToken" placeholder="y0_AgAAAA...">
+  </div>
+  <div>
+    <label class="field-label">CORS-прокси (если нужен для браузера)</label>
+    <input type="text" class="text-input" id="ydHubProxy" placeholder="https://workers.dev">
+  </div>
+</div>
+
 
 <!-- Поля Dropbox -->
 <div id="hubDropboxFields" style="display:none; flex-direction:column; gap:8px;">

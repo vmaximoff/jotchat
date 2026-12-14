@@ -47,6 +47,7 @@
       ? myProfile
       : contacts.find(function(c) { return c.addr === recipientAddr; });
 
+
     if (!recipient) throw new Error('Контакт не найден: ' + recipientAddr);
 
     // Сохраняем вложения в локальную таблицу media

@@ -597,6 +597,45 @@ if (oauthCode && pkceVerifier && savedAppKey) {
   }
 }
 
+
+// Автоматический перехват возврата от Яндекс OAuth (#access_token=...)
+if (window.location.hash && window.location.hash.indexOf('access_token=') !== -1) {
+  var ydMatch = window.location.hash.match(/access_token=([^&]+)/);
+  if (ydMatch && ydMatch[1]) {
+    var ydToken = decodeURIComponent(ydMatch[1]);
+    var savedYdClientId = sessionStorage.getItem('yd_temp_client_id') || '';
+    sessionStorage.removeItem('yd_temp_client_id');
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+
+    await openProfileModal();
+    document.getElementById('hubProvider').value = 'yandex';
+    toggleHubFields('yandex');
+    if (savedYdClientId) {
+      document.getElementById('ydHubClientId').value = savedYdClientId;
+    }
+    document.getElementById('ydHubToken').value = ydToken;
+    setStatus('Яндекс Диск подключён — нажмите «Сохранить»');
+  }
+}
+
+// Кнопка «Подключить Яндекс Диск (OAuth)»
+var ydOAuthBtn = document.getElementById('ydOAuthBtn');
+if (ydOAuthBtn) {
+  ydOAuthBtn.onclick = function() {
+    var cid = document.getElementById('ydHubClientId').value.trim();
+    if (!cid) return alert('Сначала введите ClientID приложения из oauth.yandex.ru');
+
+    sessionStorage.setItem('yd_temp_client_id', cid);
+    var redirectUri = encodeURIComponent(window.location.origin + window.location.pathname);
+    var ydAuthUrl = ['https', '://', 'oauth.', 'yandex.ru', '/authorize?response_type=token&client_id='].join('');
+
+    window.location.href = ydAuthUrl + encodeURIComponent(cid) + '&redirect_uri=' + redirectUri;
+  };
+}
+
+  
+
+  
 // 2. Кнопка «Подключить Dropbox (OAuth)»
 var dbxOAuthBtn = document.getElementById('dbxOAuthBtn');
 if (dbxOAuthBtn) {

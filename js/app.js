@@ -555,7 +555,8 @@ alert('Ошибка авторизации Dropbox: ' + e.message);
 if (window.location.hash && window.location.hash.indexOf('access_token=') !== -1) {
 var ydMatch = window.location.hash.match(/access_token=([^&]+)/);
 if (ydMatch && ydMatch[1]) {
-var ydToken = decodeURIComponent(ydMatch[1]);
+  var ydToken = decodeURIComponent(ydMatch[1]);
+
 var savedYdClientId = sessionStorage.getItem('yd_temp_client_id') || '';
 sessionStorage.removeItem('yd_temp_client_id');
 history.replaceState(null, '', window.location.pathname + window.location.search);

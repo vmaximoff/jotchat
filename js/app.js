@@ -577,12 +577,12 @@ if (!appKey) return alert('Сначала введите App key из Dropbox Ap
 var array = new Uint8Array(32);
 crypto.getRandomValues(array);
 var verifier = btoa(String.fromCharCode.apply(null, array))
-.replace(/+/g, '-').replace(///g, '_').replace(/=+$/, '');
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 sessionStorage.setItem('dbx_pkce_verifier', verifier);
 sessionStorage.setItem('dbx_temp_app_key', appKey);
 var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
 var challenge = btoa(String.fromCharCode.apply(null, new Uint8Array(digest)))
-.replace(/+/g, '-').replace(///g, '_').replace(/=+$/, '');
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 var redirectUri = encodeURIComponent(window.location.origin + window.location.pathname);
 var dbxAuthUrl = ['https', '://', 'www.', 'dropbox.com', '/oauth2/authorize?client_id='].join('');
 window.location.href = dbxAuthUrl + encodeURIComponent(appKey) +

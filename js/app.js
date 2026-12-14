@@ -257,54 +257,115 @@
   }
 
   async function saveProfileSettings() {
-    var nick = document.getElementById('profNick').value.trim();
-    var name = document.getElementById('profName').value.trim();
-    var prov = document.getElementById('hubProvider').value;
+  var nick = document.getElementById('profNick').value.trim();
+  var name = document.getElementById('profName').value.trim();
+  var prov = document.getElementById('hubProvider').value;
 
-    if (!nick) {
-      alert('Укажите никнейм');
-      return;
+  var cleanNick = nick.toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  if (!cleanNick) {
+    alert('Укажите корректный никнейм (латиница, цифры, точка или дефис)');
+    return;
+  }
+
+  var myHub = { provider: prov };
+  var publicHub = null;
+
+  if (prov === 'yandex') {
+    myHub.token = document.getElementById('ydHubToken').value.trim();
+    myHub.proxy = document.getElementById('ydHubProxy').value.trim();
+    if (!myHub.token) return alert('Введите OAuth-токен Яндекс Диска');
+  } else if (prov === 'dropbox') {
+    myHub.appKey = document.getElementById('dbxHubAppKey').value.trim();
+    myHub.refreshToken = document.getElementById('dbxHubRefresh').value.trim();
+    var writeTok = document.getElementById('dbxPublicWriteToken').value.trim();
+
+    if (!myHub.appKey || !myHub.refreshToken) return alert('Заполните App Key и Refresh Token Dropbox');
+    if (writeTok) {
+      publicHub = { provider: 'dropbox', accessToken: writeTok };
+    }
+  } else if (prov === 'github') {
+    myHub.owner = document.getElementById('ghHubOwner').value.trim();
+    myHub.repo = document.getElementById('ghHubRepo').value.trim();
+    myHub.token = document.getElementById('ghHubToken').value.trim();
+    if (!myHub.owner || !myHub.repo || !myHub.token) return alert('Заполните Owner, Repo и PAT GitHub');
+  }
+
+  var saveBtn = document.getElementById('saveProfileBtn');
+  if (saveBtn) saveBtn.disabled = true;
+
+  try {
+    var existing = await window.JotChat.DB.getProfile();
+    var driver = window.JotChat.Drivers[prov];
+
+    setStatus('Проверка никнейма в облаке...');
+    var remoteUser = await driver.checkUserRecord(myHub, cleanNick);
+
+    if (remoteUser) {
+      // Ник уже есть в облаке: пропускаем только если это наш же профиль (совпадают публичные ключи)
+      if (!existing || existing.encPubKey !== remoteUser.encPubKey) {
+        alert('Никнейм «' + cleanNick + '» уже занят в этом облачном хабе. Выберите другое имя.');
+        setStatus('Никнейм занят');
+        return;
+      }
+
+      // Обновляем локальный профиль (если сменилось отображаемое имя или реквизиты хаба)
+      existing.name = name || cleanNick;
+      existing.myHub = myHub;
+      existing.publicHub = publicHub || myHub;
+      await window.JotChat.DB.saveProfile(existing);
+    } else {
+      // Ник свободен: используем текущий профиль (если перенесли с другого облака) или генерируем новый
+      var profileToSave = existing;
+      if (!profileToSave) {
+        profileToSave = await window.JotChat.Protocol.createProfile(cleanNick, name, myHub);
+      } else {
+        var hubTag = prov === 'github' ? (myHub.owner + '/' + myHub.repo) : (prov + '-hub');
+        profileToSave.addr = cleanNick + '@' + hubTag;
+        profileToSave.name = name || cleanNick;
+        profileToSave.myHub = myHub;
+      }
+
+      if (publicHub) {
+        profileToSave.publicHub = publicHub;
+      } else {
+        profileToSave.publicHub = myHub;
+      }
+
+      setStatus('Регистрация никнейма в хабе...');
+      try {
+        await driver.registerUserRecord(myHub, cleanNick, {
+          addr: profileToSave.addr,
+          name: profileToSave.name,
+          encPubKey: profileToSave.encPubKey,
+          signPubKey: profileToSave.signPubKey,
+          registeredAt: Date.now()
+        });
+      } catch (regErr) {
+        if (regErr.message === 'NICKNAME_TAKEN') {
+          alert('Этот никнейм только что занял другой пользователь. Выберите другой.');
+          setStatus('Никнейм занят');
+          return;
+        }
+        throw regErr;
+      }
+
+      await window.JotChat.DB.saveProfile(profileToSave);
     }
 
-    var myHub = { provider: prov };
-    var publicHub = null;
+    document.getElementById('profileModal').classList.remove('open');
+    await renderChatList();
+    startSyncLoop();
+  } catch (err) {
+    console.error(err);
+    alert('Ошибка подключения к облаку: ' + (err.message || err));
+    setStatus('Ошибка настройки хаба');
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
+}
 
-    if (prov === 'yandex') {
-      myHub.token = document.getElementById('ydHubToken').value.trim();
-      myHub.proxy = document.getElementById('ydHubProxy').value.trim();
-      if (!myHub.token) return alert('Введите OAuth-токен Яндекс Диска');
-    } else if (prov === 'dropbox') {
-      myHub.appKey = document.getElementById('dbxHubAppKey').value.trim();
-      myHub.refreshToken = document.getElementById('dbxHubRefresh').value.trim();
-      var writeTok = document.getElementById('dbxPublicWriteToken').value.trim();
 
-      if (!myHub.appKey || !myHub.refreshToken) return alert('Заполните App Key и Refresh Token Dropbox');
-if (writeTok) {
-publicHub = { provider: 'dropbox', accessToken: writeTok };
-}
-} else if (prov === 'github') {
-myHub.owner = document.getElementById('ghHubOwner').value.trim();
-myHub.repo = document.getElementById('ghHubRepo').value.trim();
-myHub.token = document.getElementById('ghHubToken').value.trim();
-if (!myHub.owner || !myHub.repo || !myHub.token) return alert('Заполните Owner, Repo и PAT GitHub');
-}
-var existing = await window.JotChat.DB.getProfile();
-if (existing) {
-existing.name = name || nick;
-existing.myHub = myHub;
-existing.publicHub = publicHub || myHub;
-await window.JotChat.DB.saveProfile(existing);
-} else {
-var created = await window.JotChat.Protocol.createProfile(nick, name, myHub);
-if (publicHub) {
-created.publicHub = publicHub;
-await window.JotChat.DB.saveProfile(created);
-}
-}
-document.getElementById('profileModal').classList.remove('open');
-await renderChatList();
-startSyncLoop();
-}
+  
 // 5. Моя QR-визитка и сканер контактов
 async function showMyQrModal() {
 var profile = await window.JotChat.DB.getProfile();

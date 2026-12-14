@@ -1,0 +1,468 @@
+// js/app.js — Главный контроллер интерфейса JotChat PWA
+(function() {
+  var currentChatId = null;
+  var qrMediaStream = null;
+
+  function setStatus(text) {
+    var el = document.getElementById('statusText');
+    if (el) el.textContent = text;
+  }
+
+  function formatTime(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  // 1. Рендер левого списка диалогов и контактов
+  async function renderChatList(filterQuery) {
+    var DB = window.JotChat.DB;
+    var listEl = document.getElementById('chatList');
+    if (!listEl) return;
+
+    var q = (filterQuery || '').trim().toLowerCase();
+    var chats = await DB.getAllChats();
+    var contacts = await DB.getAllContacts();
+    var profile = await DB.getProfile();
+
+    // Объединяем существующие чаты и контакты без сообщений
+    var map = {};
+    chats.forEach(function(c) { map[c.chatId] = c; });
+    contacts.forEach(function(cnt) {
+      if (!map[cnt.addr]) {
+        map[cnt.addr] = {
+          chatId: cnt.addr,
+          title: cnt.name,
+          lastMessage: 'Нет сообщений',
+          lastAt: cnt.addedAt || 0,
+          unreadCount: 0
+        };
+      }
+    });
+
+    // Добавляем чат "Избранное" (заметки самому себе)
+    if (profile && !map[profile.addr]) {
+      map[profile.addr] = {
+        chatId: profile.addr,
+        title: 'Избранное (Saved Messages)',
+        lastMessage: 'Личное облачное хранилище',
+        lastAt: profile.createdAt || 0,
+        unreadCount: 0
+      };
+    }
+
+    var items = Object.values(map).sort(function(a, b) {
+      return (b.lastAt || 0) - (a.lastAt || 0);
+    });
+
+    if (q) {
+      items = items.filter(function(item) {
+        return (item.title || '').toLowerCase().indexOf(q) !== -1 ||
+               (item.chatId || '').toLowerCase().indexOf(q) !== -1;
+      });
+    }
+
+    listEl.innerHTML = items.map(function(item) {
+      var isActive = (item.chatId === currentChatId);
+      var letter = (item.title || item.chatId || '?').charAt(0);
+      var badge = item.unreadCount > 0
+        ? '<span class="unread-badge">' + item.unreadCount + '</span>'
+        : '';
+
+      return (
+        '<div class="chat-item ' + (isActive ? 'active' : '') + '" data-chat-id="' + escapeHtml(item.chatId) + '">' +
+          '<div class="avatar">' + escapeHtml(letter) + '</div>' +
+          '<div class="chat-meta">' +
+            '<div class="chat-top">' +
+              '<span class="chat-title">' + escapeHtml(item.title || item.chatId) + '</span>' +
+              '<span class="chat-time">' + (item.lastAt ? formatTime(item.lastAt) : '') + '</span>' +
+            '</div>' +
+            '<div class="chat-bottom">' +
+              '<span class="chat-preview">' + escapeHtml(item.lastMessage || '') + '</span>' +
+              badge +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    listEl.querySelectorAll('.chat-item').forEach(function(el) {
+      el.onclick = function() {
+        openChat(el.getAttribute('data-chat-id'));
+      };
+    });
+  }
+
+  // 2. Открытие диалога и рендер истории сообщений
+  async function openChat(chatId) {
+    var DB = window.JotChat.DB;
+    currentChatId = chatId;
+    await window.JotChat.Sync.setActiveChat(chatId);
+
+    document.getElementById('appShell').classList.add('chat-open');
+    document.getElementById('emptyChatState').style.display = 'none';
+    document.getElementById('activeChatBox').style.display = 'flex';
+
+    var profile = await DB.getProfile();
+    var contacts = await DB.getAllContacts();
+    var contact = contacts.find(function(c) { return c.addr === chatId; });
+    var title = (profile && chatId === profile.addr)
+      ? 'Избранное'
+      : (contact ? contact.name : chatId.split('@')[0]);
+
+    document.getElementById('headerTitle').textContent = title;
+    document.getElementById('headerSub').textContent = chatId + ' • E2EE';
+    document.getElementById('headerAvatar').textContent = title.charAt(0);
+
+    await renderChatList(document.getElementById('chatSearchInput').value);
+    await renderMessages(chatId);
+  }
+
+  async function renderMessages(chatId) {
+    if (!chatId || chatId !== currentChatId) return;
+    var DB = window.JotChat.DB;
+    var profile = await DB.getProfile();
+    var msgs = await DB.getMessagesByChat(chatId);
+    var container = document.getElementById('messagesContainer');
+    container.innerHTML = '';
+
+    for (var i = 0; i < msgs.length; i++) {
+      var m = msgs[i];
+      var isOut = profile && (m.from === profile.addr || m.isSelfCopy);
+
+      var row = document.createElement('div');
+      row.className = 'msg-row ' + (isOut ? 'out' : 'in');
+
+      var bubble = document.createElement('div');
+      bubble.className = 'msg-bubble';
+
+      // Рендер вложений (WebP-картинки из таблицы media)
+      if (Array.isArray(m.attachments)) {
+        for (var a = 0; a < m.attachments.length; a++) {
+          var att = m.attachments[a];
+          var mediaRec = att.hash ? await DB.getMedia(att.hash) : null;
+          var src = (mediaRec && mediaRec.dataUrl) || (att.dataBase64 ? 'data:image/webp;base64,' + att.dataBase64 : '');
+          if (src) {
+            var img = document.createElement('img');
+            img.className = 'msg-img';
+            img.src = src;
+            bubble.appendChild(img);
+          }
+        }
+      }
+
+      if (m.text) {
+        var textDiv = document.createElement('div');
+        if (typeof renderRichInline === 'function') {
+          renderRichInline(textDiv, m.text, true);
+        } else {
+          textDiv.textContent = m.text;
+        }
+        bubble.appendChild(textDiv);
+      }
+
+      var footer = document.createElement('div');
+      footer.className = 'msg-footer';
+      var statusIcon = '';
+      if (isOut) {
+        statusIcon = m.status === 'sending' ? '⏳' : (m.status === 'error' ? '⚠️' : '✓');
+      } else if (m.verified) {
+        statusIcon = '🔒';
+      }
+      footer.textContent = formatTime(m.sentAt) + ' ' + statusIcon;
+      bubble.appendChild(footer);
+
+      row.appendChild(bubble);
+      container.appendChild(row);
+    }
+
+    container.scrollTop = container.scrollHeight;
+  }
+
+  // 3. Отправка текста или сжатого WebP-фото
+  async function handleSendText() {
+    var input = document.getElementById('messageInput');
+    var text = input.value.trim();
+    if (!text || !currentChatId) return;
+
+    input.value = '';
+    try {
+      await window.JotChat.Sync.sendMessage(currentChatId, { type: 'text', text: text });
+    } catch (e) {
+      setStatus('Ошибка отправки: ' + (e.message || e));
+    }
+  }
+
+  async function handleAttachPhoto(file) {
+    if (!file || !currentChatId) return;
+    setStatus('Сжатие фото в WebP...');
+    var compressed = await compressImageToWebP(file);
+    try {
+      await window.JotChat.Sync.sendMessage(currentChatId, {
+        type: 'image',
+        text: '',
+        attachments: [{
+          type: 'image/webp',
+          hash: compressed.hash,
+          name: 'photo.webp',
+          dataBase64: compressed.base64
+        }]
+      });
+      setStatus('Фото отправлено');
+    } catch (e) {
+      setStatus('Ошибка отправки фото: ' + (e.message || e));
+    }
+  }
+
+  // 4. Настройка профиля и облака
+  function toggleHubFields(provider) {
+    document.getElementById('hubYandexFields').style.display = provider === 'yandex' ? 'flex' : 'none';
+    document.getElementById('hubDropboxFields').style.display = provider === 'dropbox' ? 'flex' : 'none';
+    document.getElementById('hubGithubFields').style.display = provider === 'github' ? 'flex' : 'none';
+  }
+
+  async function openProfileModal() {
+    var profile = await window.JotChat.DB.getProfile();
+    if (profile) {
+      document.getElementById('profNick').value = profile.addr.split('@')[0];
+      document.getElementById('profName').value = profile.name || '';
+      var hub = profile.myHub || {};
+      var prov = hub.provider || 'yandex';
+      document.getElementById('hubProvider').value = prov;
+      toggleHubFields(prov);
+
+      if (prov === 'yandex') {
+        document.getElementById('ydHubToken').value = hub.token || '';
+        document.getElementById('ydHubProxy').value = hub.proxy || '';
+      } else if (prov === 'dropbox') {
+        document.getElementById('dbxHubAppKey').value = hub.appKey || '';
+        document.getElementById('dbxHubRefresh').value = hub.refreshToken || '';
+        if (profile.publicHub && profile.publicHub.accessToken) {
+          document.getElementById('dbxPublicWriteToken').value = profile.publicHub.accessToken;
+        }
+      } else if (prov === 'github') {
+        document.getElementById('ghHubOwner').value = hub.owner || '';
+        document.getElementById('ghHubRepo').value = hub.repo || '';
+        document.getElementById('ghHubToken').value = hub.token || '';
+      }
+    }
+    document.getElementById('profileModal').classList.add('open');
+  }
+
+  async function saveProfileSettings() {
+    var nick = document.getElementById('profNick').value.trim();
+    var name = document.getElementById('profName').value.trim();
+    var prov = document.getElementById('hubProvider').value;
+
+    if (!nick) {
+      alert('Укажите никнейм');
+      return;
+    }
+
+    var myHub = { provider: prov };
+    var publicHub = null;
+
+    if (prov === 'yandex') {
+      myHub.token = document.getElementById('ydHubToken').value.trim();
+      myHub.proxy = document.getElementById('ydHubProxy').value.trim();
+      if (!myHub.token) return alert('Введите OAuth-токен Яндекс Диска');
+    } else if (prov === 'dropbox') {
+      myHub.appKey = document.getElementById('dbxHubAppKey').value.trim();
+      myHub.refreshToken = document.getElementById('dbxHubRefresh').value.trim();
+      var writeTok = document.getElementById('dbxPublicWriteToken').value.trim();
+
+      if (!myHub.appKey || !myHub.refreshToken) return alert('Заполните App Key и Refresh Token Dropbox');
+if (writeTok) {
+publicHub = { provider: 'dropbox', accessToken: writeTok };
+}
+} else if (prov === 'github') {
+myHub.owner = document.getElementById('ghHubOwner').value.trim();
+myHub.repo = document.getElementById('ghHubRepo').value.trim();
+myHub.token = document.getElementById('ghHubToken').value.trim();
+if (!myHub.owner || !myHub.repo || !myHub.token) return alert('Заполните Owner, Repo и PAT GitHub');
+}
+var existing = await window.JotChat.DB.getProfile();
+if (existing) {
+existing.name = name || nick;
+existing.myHub = myHub;
+existing.publicHub = publicHub || myHub;
+await window.JotChat.DB.saveProfile(existing);
+} else {
+var created = await window.JotChat.Protocol.createProfile(nick, name, myHub);
+if (publicHub) {
+created.publicHub = publicHub;
+await window.JotChat.DB.saveProfile(created);
+}
+}
+document.getElementById('profileModal').classList.remove('open');
+await renderChatList();
+startSyncLoop();
+}
+// 5. Моя QR-визитка и сканер контактов
+async function showMyQrModal() {
+var profile = await window.JotChat.DB.getProfile();
+if (!profile) return openProfileModal();
+var cardStr = window.JotChat.Protocol.buildContactCard(profile);
+document.getElementById('myCardAddrText').textContent = profile.addr;
+var box = document.getElementById('myQrContainer');
+box.innerHTML = '';
+if (typeof window.renderQrSvg === 'function') {
+var svg = window.renderQrSvg(cardStr);
+box.innerHTML = svg || 'Визитка слишком длинная для QR — используйте кнопку копирования ниже';
+}
+document.getElementById('copyMyCardBtn').onclick = async function() {
+await navigator.clipboard.writeText(cardStr);
+setStatus('Визитка скопирована в буфер обмена');
+};
+document.getElementById('myQrModal').classList.add('open');
+}
+function stopQrCamera() {
+if (qrMediaStream) {
+qrMediaStream.getTracks().forEach(function(t) { t.stop(); });
+qrMediaStream = null;
+}
+var vid = document.getElementById('qrVideo');
+if (vid) { vid.srcObject = null; vid.style.display = 'none'; }
+}
+async function openAddContactModal() {
+document.getElementById('contactCardInput').value = '';
+document.getElementById('addContactModal').classList.add('open');
+if ('BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+try {
+var detector = new BarcodeDetector({ formats: ['qr_code'] });
+qrMediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+var vid = document.getElementById('qrVideo');
+vid.srcObject = qrMediaStream;
+vid.style.display = 'block';
+await vid.play();
+var scanTick = async function() {
+if (!qrMediaStream) return;
+try {
+var codes = await detector.detect(vid);
+if (codes && codes.length > 0 && codes[0].rawValue) {
+document.getElementById('contactCardInput').value = codes[0].rawValue;
+await saveNewContact();
+return;
+}
+} catch (e) {}
+requestAnimationFrame(scanTick);
+};
+requestAnimationFrame(scanTick);
+} catch (e) {}
+}
+}
+async function saveNewContact() {
+var raw = document.getElementById('contactCardInput').value;
+try {
+var contact = window.JotChat.Protocol.parseContactCard(raw);
+await window.JotChat.DB.saveContact(contact);
+stopQrCamera();
+document.getElementById('addContactModal').classList.remove('open');
+await renderChatList();
+await openChat(contact.addr);
+setStatus('Контакт добавлен: ' + contact.name);
+} catch (e) {
+alert(e.message || 'Не удалось прочитать визитку');
+}
+}
+// 6. Запуск цикла фоновой синхронизации
+function startSyncLoop() {
+window.JotChat.Sync.startPolling(async function(event, data) {
+if (event === 'message_sent' || event === 'message_delivered' || event === 'message_error') {
+await renderMessages(currentChatId);
+await renderChatList(document.getElementById('chatSearchInput').value);
+} else if (event === 'inbox_updated') {
+setStatus('Обновлено в ' + formatTime(Date.now()));
+await renderChatList(document.getElementById('chatSearchInput').value);
+if (currentChatId) await renderMessages(currentChatId);
+}
+});
+setStatus('Онлайн • E2EE активно');
+}
+// Привязка событий DOM
+document.addEventListener('DOMContentLoaded', async function() {
+await window.JotChat.DB.initDB();
+document.getElementById('hubProvider').onchange = function(e) { toggleHubFields(e.target.value); };
+document.getElementById('openProfileBtn').onclick = openProfileModal;
+document.getElementById('closeProfileBtn').onclick = function() {
+document.getElementById('profileModal').classList.remove('open');
+};
+document.getElementById('saveProfileBtn').onclick = saveProfileSettings;
+document.getElementById('myQrBtn').onclick = showMyQrModal;
+document.getElementById('closeMyQrBtn').onclick = function() {
+document.getElementById('myQrModal').classList.remove('open');
+};
+document.getElementById('addContactBtn').onclick = openAddContactModal;
+document.getElementById('emptyAddContactBtn').onclick = openAddContactModal;
+document.getElementById('closeAddContactBtn').onclick = function() {
+stopQrCamera();
+document.getElementById('addContactModal').classList.remove('open');
+};
+document.getElementById('saveContactBtn').onclick = saveNewContact;
+document.getElementById('sendMsgBtn').onclick = handleSendText;
+document.getElementById('messageInput').onkeydown = function(e) {
+if (e.key === 'Enter' && !e.shiftKey) {
+e.preventDefault();
+handleSendText();
+}
+};
+document.getElementById('attachPhotoBtn').onclick = function() {
+document.getElementById('attachPhotoInput').click();
+};
+document.getElementById('attachPhotoInput').onchange = function(e) {
+if (e.target.files[0]) handleAttachPhoto(e.target.files[0]);
+e.target.value = '';
+};
+document.getElementById('mobileBackBtn').onclick = function() {
+currentChatId = null;
+window.JotChat.Sync.setActiveChat(null);
+document.getElementById('appShell').classList.remove('chat-open');
+};
+document.getElementById('chatSearchInput').oninput = function(e) {
+renderChatList(e.target.value);
+};
+document.getElementById('themeToggleBtn').onclick = function() {
+document.body.classList.toggle('dark');
+};
+document.getElementById('forceSyncBtn').onclick = function() {
+setStatus('Проверка входящих...');
+window.JotChat.Sync.pollInbox();
+};
+// Экспорт и импорт приватных ключей профиля (синхронизация между телефоном и ПК)
+document.getElementById('exportSecretBtn').onclick = async function() {
+var profile = await window.JotChat.DB.getProfile();
+if (!profile) return;
+var secretStr = window.JotChat.Protocol.exportSecretIdentity(profile);
+await navigator.clipboard.writeText(secretStr);
+alert('Секретный ключ профиля скопирован! Передайте его на ваше второе устройство (не показывайте посторонним).');
+};
+document.getElementById('importSecretBtn').onclick = async function() {
+var raw = prompt('Вставьте строку JOTCHAT_SECRET:... с вашего первого устройства:');
+if (!raw) return;
+try {
+await window.JotChat.Protocol.importSecretIdentity(raw);
+document.getElementById('profileModal').classList.remove('open');
+await renderChatList();
+startSyncLoop();
+setStatus('Профиль восстановлен');
+} catch (e) {
+alert(e.message);
+}
+};
+var profile = await window.JotChat.DB.getProfile();
+if (!profile) {
+setStatus('Требуется настройка профиля');
+openProfileModal();
+} else {
+await renderChatList();
+startSyncLoop();
+}
+});
+})();

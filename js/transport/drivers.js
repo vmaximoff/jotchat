@@ -78,6 +78,48 @@
         }).catch(function() {});
       }
     }
+
+
+
+async checkUserRecord(myHub, nickname) {
+  var path = 'app:/users/' + nickname + '.json';
+  var res = await fetch(YD_API_HOST + '/resources/download?path=' + encodeURIComponent(path), {
+    headers: { 'Authorization': 'OAuth ' + myHub.token }
+  });
+  if (res.status === 404) return null; // Имя свободно
+  if (!res.ok) throw new Error('YD check user ' + res.status);
+  var data = await res.json();
+  var href = myHub.proxy
+    ? myHub.proxy.replace(/\/+$/, '') + '/?url=' + encodeURIComponent(data.href)
+    : data.href;
+  var fileRes = await fetch(href);
+  return fileRes.ok ? await fileRes.json() : null;
+},
+
+async registerUserRecord(myHub, nickname, recordObj) {
+  await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/users'), {
+    method: 'PUT',
+    headers: { 'Authorization': 'OAuth ' + myHub.token }
+  }).catch(function() {});
+
+  var path = 'app:/users/' + nickname + '.json';
+  // overwrite=false защищает от перезаписи при одновременной регистрации
+  var res = await fetch(YD_API_HOST + '/resources/upload?path=' + encodeURIComponent(path) + '&overwrite=false', {
+    headers: { 'Authorization': 'OAuth ' + myHub.token }
+  });
+  if (res.status === 409) throw new Error('NICKNAME_TAKEN');
+  if (!res.ok) throw new Error('YD register ' + res.status);
+  var data = await res.json();
+
+  var putRes = await fetch(data.href, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(recordObj)
+  });
+  if (!putRes.ok) throw new Error('YD register put ' + putRes.status);
+}
+
+    
   };
 
   // --- 2. ДРАЙВЕР DROPBOX (с автообновлением PKCE Refresh Token) ---
@@ -179,6 +221,42 @@
         })
       }).catch(function() {});
     }
+
+async checkUserRecord(myHub, nickname) {
+  var token = await this.getAccessToken(myHub);
+  var res = await fetch(DBX_CONTENT_HOST + '/2/files/download', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + token,
+      'Dropbox-API-Arg': JSON.stringify({ path: '/users/' + nickname + '.json' })
+    }
+  });
+  if (res.status === 409) return null; // Файл не найден — имя свободно
+  return res.ok ? await res.json() : null;
+},
+
+async registerUserRecord(myHub, nickname, recordObj) {
+  var token = await this.getAccessToken(myHub);
+  // mode: 'add' + autorename: false вызывает 409 Conflict, если файл уже занят
+  var res = await fetch(DBX_CONTENT_HOST + '/2/files/upload', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + token,
+      'Content-Type': 'application/octet-stream',
+      'Dropbox-API-Arg': JSON.stringify({
+        path: '/users/' + nickname + '.json',
+        mode: 'add',
+        autorename: false,
+        mute: true
+      })
+    },
+    body: JSON.stringify(recordObj)
+  });
+  if (res.status === 409) throw new Error('NICKNAME_TAKEN');
+  if (!res.ok) throw new Error('DBX register ' + res.status);
+}
+
+    
   };
 
   // --- 3. ДРАЙВЕР GITHUB (с ETag и безопасным удалением без force-push гонок) ---
@@ -267,6 +345,45 @@
         }).catch(function() {});
       }
     }
+
+
+async checkUserRecord(myHub, nickname) {
+  var url = GH_API_HOST + '/repos/' + myHub.owner + '/' + myHub.repo + '/contents/users/' + nickname + '.json';
+  var res = await fetch(url, {
+    headers: {
+      'Authorization': 'Bearer ' + myHub.token,
+      'Accept': 'application/vnd.github+json'
+    },
+    cache: 'no-store'
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('GH check user ' + res.status);
+  var data = await res.json();
+  var jsonStr = decodeURIComponent(escape(atob(data.content.replace(/\n/g, ''))));
+  return JSON.parse(jsonStr);
+},
+
+async registerUserRecord(myHub, nickname, recordObj) {
+  var url = GH_API_HOST + '/repos/' + myHub.owner + '/' + myHub.repo + '/contents/users/' + nickname + '.json';
+  var contentB64 = btoa(unescape(encodeURIComponent(JSON.stringify(recordObj))));
+  // Без поля sha GitHub API вернёт 422 Unprocessable Entity, если файл уже существует
+  var res = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      'Authorization': 'Bearer ' + myHub.token,
+      'Accept': 'application/vnd.github+json',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      message: 'register user ' + nickname,
+      content: contentB64
+    })
+  });
+  if (res.status === 422) throw new Error('NICKNAME_TAKEN');
+  if (!res.ok) throw new Error('GH register ' + res.status);
+}
+
+    
   };
 
   window.JotChat.Drivers = {

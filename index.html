@@ -177,21 +177,31 @@
   </div>
 </div>
 
-<!-- МОДАЛКА 3: ДОБАВЛЕНИЕ КОНТАКТА (СКАНЕР QR + ВСТАВКА) -->
+<!-- МОДАЛКА 3: ДОБАВЛЕНИЕ КОНТАКТА (СКАНЕР QR + ВСТАВКА + КАТАЛОГ ХАБА) -->
 <div class="modal-backdrop" id="addContactModal">
   <div class="modal-card">
     <div class="modal-title">Добавить собеседника</div>
+
+    <!-- Кнопка поиска в общем хабе -->
+    <button class="btn-secondary" id="loadHubUsersBtn" style="width:100%; display:flex; align-items:center; justify-content:center; gap:8px;">
+      <span>👥 Найти участников в моём хабе</span>
+    </button>
+    <div id="hubUsersList" style="display:none; flex-direction:column; gap:6px; max-height:180px; overflow-y:auto; padding:4px 0;"></div>
+
+    <hr style="border:none; border-top:1px solid var(--border); margin:2px 0;">
+
     <video id="qrVideo" playsinline></video>
     <div>
-      <label class="field-label">Вставьте строку визитки (JOTCHAT_CARD:...)</label>
+      <label class="field-label">Или вставьте строку визитки (JOTCHAT_CARD:...)</label>
       <textarea class="text-input" id="contactCardInput" rows="3" placeholder="JOTCHAT_CARD:eyJ2Ijox..."></textarea>
     </div>
     <div style="display:flex; gap:8px;">
-      <button class="btn-primary" id="saveContactBtn" style="flex:1;">Добавить в контакты</button>
+      <button class="btn-primary" id="saveContactBtn" style="flex:1;">Добавить по визитке</button>
       <button class="btn-secondary" id="closeAddContactBtn">Отмена</button>
     </div>
   </div>
 </div>
+
 
 <!-- ПОДКЛЮЧЕНИЕ МОДУЛЕЙ -->
 <script src="js/lib/qrcode.js"></script>

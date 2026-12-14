@@ -222,11 +222,19 @@
   }
 
   // 4. Настройка профиля и облака
-  function toggleHubFields(provider) {
-    document.getElementById('hubYandexFields').style.display = provider === 'yandex' ? 'flex' : 'none';
-    document.getElementById('hubDropboxFields').style.display = provider === 'dropbox' ? 'flex' : 'none';
-    document.getElementById('hubGithubFields').style.display = provider === 'github' ? 'flex' : 'none';
-  }
+function toggleHubFields(provider) {
+  document.getElementById('hubYandexFields').style.display = provider === 'yandex' ? 'flex' : 'none';
+  document.getElementById('hubDropboxFields').style.display = provider === 'dropbox' ? 'flex' : 'none';
+  document.getElementById('hubGithubFields').style.display = provider === 'github' ? 'flex' : 'none';
+
+  var gYd = document.getElementById('guideYandex');
+  var gDbx = document.getElementById('guideDropbox');
+  var gGh = document.getElementById('guideGithub');
+  if (gYd) gYd.style.display = provider === 'yandex' ? 'block' : 'none';
+  if (gDbx) gDbx.style.display = provider === 'dropbox' ? 'block' : 'none';
+  if (gGh) gGh.style.display = provider === 'github' ? 'block' : 'none';
+}
+
 
   async function openProfileModal() {
     var profile = await window.JotChat.DB.getProfile();
@@ -364,8 +372,8 @@
   }
 }
 
-//
-  async function renderHubDirectory() {
+// обновлённая версия функции с автоматическим назначением изолированного канала inbox/ch_<никнейм> для выбранного контакта из общего хаба
+async function renderHubDirectory() {
   var listBox = document.getElementById('hubUsersList');
   var btn = document.getElementById('loadHubUsersBtn');
   if (!listBox) return;
@@ -410,13 +418,18 @@
       addBtn.style.cssText = 'padding:6px 12px; font-size:12.5px; flex-shrink:0;';
       addBtn.textContent = 'Написать';
       addBtn.onclick = async function() {
-        // Собираем локальный контакт, подставляя реквизиты текущего общего хаба
+        var peerNick = u.addr.split('@')[0];
+        // Создаём изолированный канал для входящих этого собеседника
+        var contactHub = Object.assign({}, profile.publicHub || profile.myHub, {
+          inboxPath: 'inbox/ch_' + peerNick
+        });
+
         await window.JotChat.DB.saveContact({
           addr: u.addr,
-          name: u.name || u.addr.split('@')[0],
+          name: u.name || peerNick,
           encPubKey: u.encPubKey,
           signPubKey: u.signPubKey || null,
-          hub: profile.publicHub || profile.myHub,
+          hub: contactHub,
           addedAt: Date.now()
         });
         stopQrCamera();
@@ -436,6 +449,9 @@
     btn.disabled = false;
   }
 }
+
+
+    
 // 5. Моя QR-визитка и сканер контактов
 async function showMyQrModal() {
 var profile = await window.JotChat.DB.getProfile();

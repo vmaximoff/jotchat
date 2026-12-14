@@ -557,6 +557,77 @@ setStatus('Онлайн • E2EE активно');
 document.addEventListener('DOMContentLoaded', async function() {
   await window.JotChat.DB.initDB();
 
+// 1. Автоматический перехват возврата от Dropbox OAuth (?code=...)
+var urlParams = new URLSearchParams(window.location.search);
+var oauthCode = urlParams.get('code');
+var pkceVerifier = sessionStorage.getItem('dbx_pkce_verifier');
+var savedAppKey = sessionStorage.getItem('dbx_temp_app_key');
+
+if (oauthCode && pkceVerifier && savedAppKey) {
+  sessionStorage.removeItem('dbx_pkce_verifier');
+  sessionStorage.removeItem('dbx_temp_app_key');
+  history.replaceState(null, '', window.location.pathname);
+
+  try {
+    var dbxTokenUrl = ['https', '://', 'api.', 'dropboxapi.com', '/oauth2/token'].join('');
+    var tokenRes = await fetch(dbxTokenUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: oauthCode,
+        grant_type: 'authorization_code',
+        client_id: savedAppKey,
+        code_verifier: pkceVerifier,
+        redirect_uri: window.location.origin + window.location.pathname
+      })
+    });
+    var tokenData = await tokenRes.json();
+    if (tokenData.refresh_token) {
+      await openProfileModal();
+      document.getElementById('hubProvider').value = 'dropbox';
+      toggleHubFields('dropbox');
+      document.getElementById('dbxHubAppKey').value = savedAppKey;
+      document.getElementById('dbxHubRefresh').value = tokenData.refresh_token;
+      setStatus('Dropbox подключён — нажмите «Сохранить»');
+    } else {
+      alert('Dropbox не вернул refresh_token: ' + (tokenData.error_description || JSON.stringify(tokenData)));
+    }
+  } catch (e) {
+    alert('Ошибка авторизации Dropbox: ' + e.message);
+  }
+}
+
+// 2. Кнопка «Подключить Dropbox (OAuth)»
+var dbxOAuthBtn = document.getElementById('dbxOAuthBtn');
+if (dbxOAuthBtn) {
+  dbxOAuthBtn.onclick = async function() {
+    var appKey = document.getElementById('dbxHubAppKey').value.trim();
+    if (!appKey) return alert('Сначала введите App key из Dropbox App Console');
+
+    var array = new Uint8Array(32);
+    crypto.getRandomValues(array);
+    var verifier = btoa(String.fromCharCode.apply(null, array))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+    sessionStorage.setItem('dbx_pkce_verifier', verifier);
+    sessionStorage.setItem('dbx_temp_app_key', appKey);
+
+    var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    var challenge = btoa(String.fromCharCode.apply(null, new Uint8Array(digest)))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+    var redirectUri = encodeURIComponent(window.location.origin + window.location.pathname);
+    var dbxAuthUrl = ['https', '://', 'www.', 'dropbox.com', '/oauth2/authorize?client_id='].join('');
+
+    window.location.href = dbxAuthUrl + encodeURIComponent(appKey) +
+      '&response_type=code&token_access_type=offline' +
+      '&code_challenge=' + encodeURIComponent(challenge) +
+      '&code_challenge_method=S256&redirect_uri=' + redirectUri;
+  };
+}
+
+
+  
   document.getElementById('hubProvider').onchange = function(e) { toggleHubFields(e.target.value); };
   document.getElementById('openProfileBtn').onclick = openProfileModal;
   document.getElementById('closeProfileBtn').onclick = function() {

@@ -100,6 +100,47 @@
     <div>
       <label class="field-label">Облако для входящих (Dead-Drop Hub)</label>
       <select class="select-input" id="hubProvider">
+        <!-- КАРТОЧКА-ПОДСКАЗКА ПО ПОЛУЧЕНИЮ ТОКЕНОВ -->
+<details class="token-guide-card" id="tokenGuideCard">
+  <summary class="token-guide-header">
+    <span>📖 Как получить токен для выбранного облака</span>
+    <span class="token-guide-arrow">▾</span>
+  </summary>
+
+  <div class="token-guide-body" id="guideYandex">
+    <div class="security-warning">
+      ⚠️ <b>Важно для безопасности:</b> при создании приложения на Яндексе отметьте <b>только</b> право <code>cloud_api:disk.app_folder</code>. <b>Никогда не включайте</b> права на весь диск (<code>disk.read</code> / <code>disk.write</code>). Для общения с незнакомыми людьми лучше завести отдельный аккаунт Яндекса.
+    </div>
+    <ol>
+      <li>Откройте <b>oauth.yandex.ru</b> → «Создать приложение».</li>
+      <li>Выберите платформу <b>Веб-сервисы</b>, Redirect URI: <code>https://yandex.ru</code>.</li>
+      <li>В разделе <b>Доступ к данным</b> включите только <code>cloud_api:disk.app_folder</code>.</li>
+      <li>Скопируйте <b>ClientID</b> и откройте:<br>
+        <code>https://yandex.ru</code>
+      </li>
+      <li>Скопируйте <code>access_token</code> из адресной строки.</li>
+    </ol>
+  </div>
+
+  <div class="token-guide-body" id="guideDropbox" style="display:none;">
+    <ol>
+      <li>Перейдите в <b>https://dropbox.com</b> → <b>Create app</b>.</li>
+      <li>Выберите <b>Scoped access</b> → <b>App folder</b>.</li>
+      <li>Во вкладке <b>Permissions</b> отметьте <code>files.metadata.read</code>, <code>files.content.read</code>, <code>files.content.write</code> и нажмите <b>Submit</b>.</li>
+      <li>Во вкладке <b>Settings</b> скопируйте <b>App key</b> и токен доступа (или создайте отдельный Write-Only токен только с правом <code>files.content.write</code> для визитки).</li>
+    </ol>
+  </div>
+
+  <div class="token-guide-body" id="guideGithub" style="display:none;">
+    <ol>
+      <li>Создайте новый <b>приватный</b> репозиторий на GitHub (например, <code>chat-hub</code>).</li>
+      <li>Откройте <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens</b> → <b>Generate new token</b>.</li>
+      <li>Выберите <b>Only select repositories</b> → ваш репозиторий.</li>
+      <li>В <b>Repository permissions → Contents</b> выберите <b>Read and write</b> и сгенерируйте токен <code>github_pat_...</code>.</li>
+    </ol>
+  </div>
+</details>
+
         <option value="yandex">Яндекс Диск (рекомендуется для РФ)</option>
         <option value="dropbox">Dropbox (App Folder / Refresh Token)</option>
         <option value="github">GitHub Репозиторий</option>
@@ -204,6 +245,19 @@
 
 
 <!-- ПОДКЛЮЧЕНИЕ МОДУЛЕЙ -->
+
+<!-- МОДАЛКА 4: ПРОСМОТР ФОТО НА ВЕСЬ ЭКРАН (ЛАЙТБОКС) -->
+<div class="modal-backdrop" id="lightboxModal" style="background:rgba(0,0,0,0.88); z-index:200;">
+  <div style="display:flex; flex-direction:column; align-items:center; gap:12px; max-width:95vw; max-height:95dvh;">
+    <img id="lightboxImg" src="" alt="Фото" style="max-width:92vw; max-height:80dvh; border-radius:10px; object-fit:contain;">
+    <div style="display:flex; gap:10px;">
+      <button class="btn-primary" id="copyLightboxBtn">Скопировать фото</button>
+      <button class="btn-secondary" id="closeLightboxBtn">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+  
 <script src="js/lib/qrcode.js"></script>
 <script src="js/core/utils.js"></script>
 <script src="js/core/crypto.js"></script>

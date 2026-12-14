@@ -663,6 +663,8 @@ document.addEventListener('DOMContentLoaded', async function() {
     startSyncLoop();
   }
 });
+})();
+
 
 
 

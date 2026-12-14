@@ -119,6 +119,36 @@ async registerUserRecord(myHub, nickname, recordObj) {
   if (!putRes.ok) throw new Error('YD register put ' + putRes.status);
 }
 
+async listHubUsers(myHub) {
+  var res = await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/users') + '&limit=200', {
+    headers: { 'Authorization': 'OAuth ' + myHub.token },
+    cache: 'no-store'
+  });
+  if (!res.ok) return [];
+  var data = await res.json();
+  var items = (data && data._embedded && data._embedded.items) || [];
+  var jsonFiles = items.filter(function(i) { return i.type === 'file' && i.name.endsWith('.json'); });
+
+  var users = await Promise.all(jsonFiles.map(async function(f) {
+    try {
+      var dlRes = await fetch(YD_API_HOST + '/resources/download?path=' + encodeURIComponent(f.path), {
+        headers: { 'Authorization': 'OAuth ' + myHub.token }
+      });
+      if (!dlRes.ok) return null;
+      var dlData = await dlRes.json();
+      var href = myHub.proxy
+        ? myHub.proxy.replace(/\/+$/, '') + '/?url=' + encodeURIComponent(dlData.href)
+        : dlData.href;
+      var fileRes = await fetch(href);
+      return fileRes.ok ? await fileRes.json() : null;
+    } catch (e) { return null; }
+  }));
+
+  return users.filter(Boolean);
+}
+
+
+    
     
   };
 
@@ -256,6 +286,39 @@ async registerUserRecord(myHub, nickname, recordObj) {
   if (!res.ok) throw new Error('DBX register ' + res.status);
 }
 
+
+async listHubUsers(myHub) {
+  var token = await this.getAccessToken(myHub);
+  var res = await fetch(DBX_API_HOST + '/2/files/list_folder', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + token,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ path: '/users' })
+  });
+  if (!res.ok) return [];
+  var data = await res.json();
+  var entries = (data.entries || []).filter(function(e) {
+    return e['.tag'] === 'file' && e.name.endsWith('.json');
+  });
+
+  var users = await Promise.all(entries.map(async function(e) {
+    try {
+      var dlRes = await fetch(DBX_CONTENT_HOST + '/2/files/download', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + token,
+          'Dropbox-API-Arg': JSON.stringify({ path: e.path_lower })
+        }
+      });
+      return dlRes.ok ? await dlRes.json() : null;
+    } catch (err) { return null; }
+  }));
+
+  return users.filter(Boolean);
+}
+
     
   };
 
@@ -383,6 +446,40 @@ async registerUserRecord(myHub, nickname, recordObj) {
   if (!res.ok) throw new Error('GH register ' + res.status);
 }
 
+    async listHubUsers(myHub) {
+  var url = GH_API_HOST + '/repos/' + myHub.owner + '/' + myHub.repo + '/contents/users';
+  var res = await fetch(url, {
+    headers: {
+      'Authorization': 'Bearer ' + myHub.token,
+      'Accept': 'application/vnd.github+json'
+    },
+    cache: 'no-store'
+  });
+  if (!res.ok) return [];
+  var list = await res.json();
+  if (!Array.isArray(list)) return [];
+
+  var jsonFiles = list.filter(function(f) { return f.type === 'file' && f.name.endsWith('.json'); });
+
+  var users = await Promise.all(jsonFiles.map(async function(f) {
+    try {
+      var fRes = await fetch(f.url, {
+        headers: {
+          'Authorization': 'Bearer ' + myHub.token,
+          'Accept': 'application/vnd.github+json'
+        }
+      });
+      if (!fRes.ok) return null;
+      var data = await fRes.json();
+      var jsonStr = decodeURIComponent(escape(atob(data.content.replace(/\n/g, ''))));
+      return JSON.parse(jsonStr);
+    } catch (e) { return null; }
+  }));
+
+  return users.filter(Boolean);
+}
+
+    
     
   };
 

@@ -330,7 +330,8 @@ return users.filter(Boolean);
 // =========================================================================
 var GitHubDriver = {
 async uploadEnvelope(hub, filename, envelopeObj) {
-var targetDir = (hub.inboxPath || 'inbox').replace(/^/+|/+$/g, '');
+var targetDir = (hub.inboxPath || 'inbox').replace(/^\/+|\/+$/g, '');
+
 var url = GH_API_HOST + '/repos/' + hub.owner + '/' + hub.repo + '/contents/' + targetDir + '/' + filename;
 var contentB64 = btoa(unescape(encodeURIComponent(JSON.stringify(envelopeObj))));
 var res = await fetch(url, {

@@ -261,6 +261,42 @@
     }
   }
 
+  // Повторная отправка сообщения со статусом 'error'
+  async function retryMessage(msgId) {
+    var DB = window.JotChat.DB;
+    if (!activeChatId) return;
+    var msgs = await DB.getMessagesByChat(activeChatId);
+    var failedMsg = msgs.find(function(m) { return m.id === msgId; });
+    if (!failedMsg) return;
+
+    var restoredAttachments = [];
+    if (Array.isArray(failedMsg.attachments)) {
+      for (var i = 0; i < failedMsg.attachments.length; i++) {
+        var att = failedMsg.attachments[i];
+        var mediaRec = att.hash ? await DB.getMedia(att.hash) : null;
+        var b64 = att.dataBase64 || (mediaRec && mediaRec.dataUrl ? mediaRec.dataUrl.split(',')[1] : '');
+        if (b64) {
+          restoredAttachments.push({
+            type: att.type || 'image/webp',
+            hash: att.hash,
+            name: att.name || 'file',
+            dataBase64: b64
+          });
+        }
+      }
+    }
+
+    await DB.deleteMessage(msgId);
+    return await sendMessage(failedMsg.chatId, {
+      type: failedMsg.type || 'text',
+      text: failedMsg.text || '',
+      replyTo: failedMsg.replyTo || null,
+      attachments: restoredAttachments
+    });
+  }
+
+
+  
   async function setActiveChat(chatId) {
     activeChatId = chatId;
     if (!chatId) return;

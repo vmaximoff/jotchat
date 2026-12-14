@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta id="metaThemeColor" name="theme-color" content="#17212b">
+  <title>JotChat — E2EE Dead-Drop Messenger</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="css/chat.css">
+</head>
+<body class="dark">
+
+<div class="app-shell" id="appShell">
+  <!-- ЛЕВАЯ ПАНЕЛЬ: СПИСОК ЧАТОВ -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <button class="icon-btn" id="openProfileBtn" title="Мой профиль и облако">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
+      </button>
+      <input type="text" class="search-input" id="chatSearchInput" placeholder="Поиск диалогов...">
+      <button class="icon-btn" id="myQrBtn" title="Моя QR-визитка">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2"/></svg>
+      </button>
+      <button class="icon-btn" id="addContactBtn" title="Добавить контакт (QR / ключ)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button class="icon-btn" id="themeToggleBtn" title="Сменить тему">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg>
+      </button>
+    </div>
+
+    <div class="chat-list" id="chatList"></div>
+
+    <div class="status-bar">
+      <span id="statusText">Инициализация...</span>
+      <button class="icon-btn" id="forceSyncBtn" title="Проверить входящие сейчас" style="padding:3px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ПРАВАЯ ПАНЕЛЬ: ОКНО ПЕРЕПИСКИ -->
+  <main class="chat-pane">
+    <div class="empty-state" id="emptyChatState">
+      <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <div>Выберите диалог слева или добавьте собеседника по QR-визитке</div>
+      <button class="btn-primary" id="emptyAddContactBtn">Добавить контакт</button>
+    </div>
+
+    <div id="activeChatBox" style="display:none; flex-direction:column; height:100%;">
+      <header class="chat-header">
+        <div class="chat-header-info">
+          <button class="icon-btn back-btn" id="mobileBackBtn">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <div class="avatar" id="headerAvatar">A</div>
+          <div>
+            <div class="header-title" id="headerTitle">Имя собеседника</div>
+            <div class="header-sub" id="headerSub">addr@hub • E2EE</div>
+          </div>
+        </div>
+      </header>
+
+      <div class="messages-scroll" id="messagesContainer"></div>
+
+      <footer class="composer">
+        <input type="file" id="attachPhotoInput" accept="image/*" style="display:none;">
+        <button class="icon-btn" id="attachPhotoBtn" title="Прикрепить фото (сжатие в WebP)">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        </button>
+        <textarea class="composer-input" id="messageInput" rows="1" placeholder="Сообщение (Enter — отправить)..."></textarea>
+        <button class="send-btn" id="sendMsgBtn" title="Отправить">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </footer>
+    </div>
+  </main>
+</div>
+
+<!-- МОДАЛКА 1: НАСТРОЙКА ПРОФИЛЯ И ОБЛАЧНОГО ХАБА -->
+<div class="modal-backdrop" id="profileModal">
+  <div class="modal-card">
+    <div class="modal-title">Мой профиль и транзитный хаб</div>
+
+    <div>
+      <label class="field-label">Ваш никнейм (латиница)</label>
+      <input type="text" class="text-input" id="profNick" placeholder="например: maxim">
+    </div>
+    <div>
+      <label class="field-label">Отображаемое имя</label>
+      <input type="text" class="text-input" id="profName" placeholder="Максим">
+    </div>
+
+    <div>
+      <label class="field-label">Облако для входящих (Dead-Drop Hub)</label>
+      <select class="select-input" id="hubProvider">
+        <option value="yandex">Яндекс Диск (рекомендуется для РФ)</option>
+        <option value="dropbox">Dropbox (App Folder / Refresh Token)</option>
+        <option value="github">GitHub Репозиторий</option>
+      </select>
+    </div>
+
+    <!-- Поля Яндекс Диска -->
+    <div id="hubYandexFields" style="display:flex; flex-direction:column; gap:8px;">
+      <div>
+        <label class="field-label">OAuth-токен Яндекс Диска (права app_folder)</label>
+        <input type="password" class="text-input" id="ydHubToken" placeholder="y0_AgAAAA...">
+      </div>
+      <div>
+        <label class="field-label">CORS-прокси (если нужен для браузера)</label>
+        <input type="text" class="text-input" id="ydHubProxy" placeholder="https://workers.dev">
+      </div>
+    </div>
+
+    <!-- Поля Dropbox -->
+    <div id="hubDropboxFields" style="display:none; flex-direction:column; gap:8px;">
+      <div>
+        <label class="field-label">Dropbox App Key</label>
+        <input type="text" class="text-input" id="dbxHubAppKey" placeholder="app_key">
+      </div>
+      <div>
+        <label class="field-label">Dropbox Refresh Token (для приёма и очистки)</label>
+        <input type="password" class="text-input" id="dbxHubRefresh" placeholder="refresh_token">
+      </div>
+      <div>
+        <label class="field-label">Write-Only токен для визитки (опционально)</label>
+        <input type="password" class="text-input" id="dbxPublicWriteToken" placeholder="Токен только с правом files.content.write">
+      </div>
+    </div>
+
+    <!-- Поля GitHub -->
+    <div id="hubGithubFields" style="display:none; flex-direction:column; gap:8px;">
+      <div>
+        <label class="field-label">Владелец репозитория (Owner)</label>
+        <input type="text" class="text-input" id="ghHubOwner" placeholder="vmaximoff">
+      </div>
+      <div>
+        <label class="field-label">Название приватного репозитория</label>
+        <input type="text" class="text-input" id="ghHubRepo" placeholder="chat-hub">
+      </div>
+      <div>
+        <label class="field-label">Fine-grained PAT (contents: write)</label>
+        <input type="password" class="text-input" id="ghHubToken" placeholder="github_pat_...">
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px; margin-top:6px;">
+      <button class="btn-primary" id="saveProfileBtn" style="flex:1;">Сохранить и сгенерировать ключи</button>
+      <button class="btn-secondary" id="closeProfileBtn">Закрыть</button>
+    </div>
+
+    <hr style="border:none; border-top:1px solid var(--border); margin:4px 0;">
+    <div style="display:flex; gap:8px;">
+      <button class="btn-secondary" id="exportSecretBtn" style="flex:1; font-size:12px;">Скопировать ключ профиля (для 2-го устройства)</button>
+      <button class="btn-secondary" id="importSecretBtn" style="flex:1; font-size:12px;">Восстановить профиль</button>
+    </div>
+  </div>
+</div>
+
+<!-- МОДАЛКА 2: МОЯ QR-ВИЗИТКА -->
+<div class="modal-backdrop" id="myQrModal">
+  <div class="modal-card" style="text-align:center;">
+    <div class="modal-title">Моя визитка (JOTCHAT_CARD)</div>
+    <div style="font-size:13px; color:var(--text-muted);" id="myCardAddrText"></div>
+    <div class="qr-box" id="myQrContainer"></div>
+    <div style="font-size:12px; color:var(--text-muted);">Покажите этот QR-код собеседнику или отправьте строку визитки</div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-primary" id="copyMyCardBtn" style="flex:1;">Скопировать визитку</button>
+      <button class="btn-secondary" id="closeMyQrBtn">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<!-- МОДАЛКА 3: ДОБАВЛЕНИЕ КОНТАКТА (СКАНЕР QR + ВСТАВКА) -->
+<div class="modal-backdrop" id="addContactModal">
+  <div class="modal-card">
+    <div class="modal-title">Добавить собеседника</div>
+    <video id="qrVideo" playsinline></video>
+    <div>
+      <label class="field-label">Вставьте строку визитки (JOTCHAT_CARD:...)</label>
+      <textarea class="text-input" id="contactCardInput" rows="3" placeholder="JOTCHAT_CARD:eyJ2Ijox..."></textarea>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-primary" id="saveContactBtn" style="flex:1;">Добавить в контакты</button>
+      <button class="btn-secondary" id="closeAddContactBtn">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- ПОДКЛЮЧЕНИЕ МОДУЛЕЙ -->
+<script src="js/lib/qrcode.js"></script>
+<script src="js/core/utils.js"></script>
+<script src="js/core/crypto.js"></script>
+<script src="js/core/db.js"></script>
+<script src="js/core/protocol.js"></script>
+<script src="js/transport/drivers.js"></script>
+<script src="js/transport/sync-manager.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

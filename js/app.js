@@ -258,6 +258,8 @@ function toggleHubFields(provider) {
       if (prov === 'yandex') {
         document.getElementById('ydHubToken').value = hub.token || '';
         document.getElementById('ydHubProxy').value = hub.proxy || '';
+        document.getElementById('ydHubClientId').value = hub.clientId || '';
+
       } else if (prov === 'dropbox') {
         document.getElementById('dbxHubAppKey').value = hub.appKey || '';
         document.getElementById('dbxHubRefresh').value = hub.refreshToken || '';
@@ -290,6 +292,7 @@ function toggleHubFields(provider) {
   if (prov === 'yandex') {
     myHub.token = document.getElementById('ydHubToken').value.trim();
     myHub.proxy = document.getElementById('ydHubProxy').value.trim();
+    myHub.clientId = document.getElementById('ydHubClientId').value.trim();
     if (!myHub.token) return alert('Введите OAuth-токен Яндекс Диска');
   } else if (prov === 'dropbox') {
     myHub.appKey = document.getElementById('dbxHubAppKey').value.trim();

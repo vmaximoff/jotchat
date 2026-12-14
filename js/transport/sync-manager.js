@@ -311,9 +311,11 @@
 
   window.JotChat.Sync = {
     sendMessage: sendMessage,
+    retryMessage: retryMessage,
     pollInbox: pollInbox,
     startPolling: startPolling,
     stopPolling: stopPolling,
     setActiveChat: setActiveChat
   };
 })();
+

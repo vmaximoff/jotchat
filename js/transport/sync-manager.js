@@ -122,6 +122,7 @@
     await DB.saveChat(existing);
   }
 
+
   // 3. Опрос входящих конвертов (Polling в 4 потока)
   async function pollInbox() {
     if (isPolling) return;
@@ -137,7 +138,6 @@
       var driver = getDriver(myProfile.myHub.provider);
       var listing = await driver.listInbox(myProfile.myHub);
 
-      // Если сервер вернул 304 Not Modified (ETag совпал) — выходим без траты лимитов
       if (listing.notModified || !Array.isArray(listing.files)) return;
 
       var newFiles = [];
@@ -146,7 +146,6 @@
 
       for (var i = 0; i < listing.files.length; i++) {
         var f = listing.files[i];
-        // Собираем кандидатов на удаление старше 7 дней
         if (f.createdAt && (now - f.createdAt > TTL_MS)) {
           expiredFiles.push(f);
         }
@@ -162,27 +161,24 @@
         contactsList.forEach(function(c) { contactsMap[c.addr] = c; });
 
         var receivedAny = false;
+        var receivedIncoming = false;
 
-        // Скачиваем и расшифровываем новые конверты параллельно в 4 потока
         await runParallelPool(newFiles, 4, async function(fileInfo) {
           try {
             var envelope = await driver.downloadEnvelope(myProfile.myHub, fileInfo);
             if (!envelope) return;
 
             var unsealed = await Crypto.unsealEnvelope(envelope, myProfile, contactsMap);
-            // Помечаем файл обработанным в любом случае (даже если он адресован другому в общем хабе)
             await DB.markEnvelopeProcessed(fileInfo.fileId);
 
             if (!unsealed || !unsealed.message) return;
 
             var msg = unsealed.message;
-            // Определяем ID диалога: если это наша self-copy — диалог с получателем, иначе — с отправителем
             var dialogId = msg.isSelfCopy ? msg.to : msg.from;
             msg.chatId = dialogId;
             msg.verified = unsealed.verified;
             msg.status = 'received';
 
-            // Если отправителя ещё нет в локальных контактах — пробуем подтянуть его профиль из users/ текущего хаба
             if (!msg.isSelfCopy && msg.from !== myProfile.addr && !contactsMap[msg.from]) {
               var senderNick = msg.from.split('@')[0];
               if (driver.checkUserRecord) {
@@ -204,11 +200,6 @@
               }
             }
 
-
-
-
-            
-            // Извлекаем медиавложения в локальное хранилище
             if (Array.isArray(msg.attachments)) {
               for (var a = 0; a < msg.attachments.length; a++) {
                 var att = msg.attachments[a];
@@ -219,7 +210,6 @@
                     name: att.name || 'attachment',
                     dataUrl: 'data:' + (att.type || 'image/webp') + ';base64,' + att.dataBase64
                   });
-                  // Очищаем тяжёлый base64 из самого объекта сообщения, чтобы список сообщений был лёгким
                   delete att.dataBase64;
                 }
               }
@@ -233,17 +223,19 @@
               !msg.isSelfCopy
             );
             receivedAny = true;
+            if (!msg.isSelfCopy && msg.from !== myProfile.addr) {
+              receivedIncoming = true;
+            }
           } catch (e) {
             console.warn('Ошибка разбора конверта:', fileInfo.fileId, e);
           }
         });
 
         if (receivedAny && onUpdateCallback) {
-          onUpdateCallback('inbox_updated');
+          onUpdateCallback('inbox_updated', { hasNewIncoming: receivedIncoming });
         }
       }
 
-      // Периодическая очистка файлов старше 7 дней из облачного inbox/
       var lastCleanup = Number(localStorage.getItem('jotchat_last_ttl_cleanup') || '0');
       if (expiredFiles.length > 0 && (now - lastCleanup > CLEANUP_INTERVAL_MS)) {
         await driver.deleteEnvelopes(myProfile.myHub, expiredFiles);
@@ -255,6 +247,7 @@
       isPolling = false;
     }
   }
+
 
   // 4. Запуск фонового цикла опроса с адаптацией под видимость вкладки
   function startPolling(updateCb) {

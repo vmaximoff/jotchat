@@ -831,6 +831,35 @@ await window.JotChat.DB.initDB();
       }
     };
 
+
+// обработчик для #checkUpdateBtn
+    var checkUpdateBtn = document.getElementById('checkUpdateBtn');
+    if (checkUpdateBtn) {
+      checkUpdateBtn.onclick = async function() {
+        if (!window.swRegistration) {
+          alert('Service Worker не активен (проверьте запуск по HTTPS)');
+          return;
+        }
+        checkUpdateBtn.disabled = true;
+        checkUpdateBtn.textContent = 'Проверка...';
+        try {
+          await window.swRegistration.update();
+          if (window.swRegistration.waiting) {
+            document.getElementById('profileModal').classList.remove('open');
+            setStatus('Найдено обновление!');
+          } else {
+            alert('У вас установлена актуальная версия JotChat');
+          }
+        } catch (e) {
+          alert('Ошибка проверки обновлений: ' + (e.message || e));
+        } finally {
+          checkUpdateBtn.disabled = false;
+          checkUpdateBtn.textContent = 'Проверить обновления';
+        }
+      };
+    }
+
+  
   
 // Автоперехват возврата от Dropbox OAuth (?code=...)
 var urlParams = new URLSearchParams(window.location.search);

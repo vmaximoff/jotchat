@@ -371,3 +371,89 @@ html, body {
   .back-btn { display: inline-flex; }
   .msg-row { max-width: 86%; }
 }
+
+
+
+/* Контекстное меню сообщения (как в Telegram) */
+.context-menu {
+  position: fixed;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px;
+  min-width: 175px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  z-index: 300;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+.context-menu.open { display: flex; }
+
+.ctx-item {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ctx-item:hover { background: var(--surface-hover); }
+.ctx-item.danger { color: var(--danger); }
+
+/* Плашка закреплённого сообщения под шапкой чата */
+.pinned-banner {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 7px 14px;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.pinned-banner.open { display: flex; }
+.pinned-bar-line {
+  width: 3px;
+  height: 28px;
+  background: var(--accent);
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+/* Цитата ответа внутри пузыря и над полем ввода */
+.reply-quote-box {
+  border-left: 3px solid var(--accent);
+  background: rgba(51, 144, 236, 0.12);
+  padding: 4px 8px;
+  border-radius: 6px;
+  margin-bottom: 5px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.reply-quote-author { font-weight: 600; color: var(--accent); }
+.reply-quote-text { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+
+.composer-reply-bar {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 6px 14px;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.composer-reply-bar.open { display: flex; }
+
+/* Запрет системного выделения текста при долгом тапе на пузыре */
+.msg-bubble {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}

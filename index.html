@@ -73,16 +73,20 @@
       </header>
 
         <!-- Плашка закреплённого сообщения -->
-      <div class="pinned-banner" id="pinnedBanner">
-        <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
-          <div class="pinned-bar-line"></div>
-          <div style="min-width:0;">
-            <div style="font-weight:600; color:var(--accent); font-size:12px;">Закреплённое сообщение</div>
-            <div id="pinnedBannerText" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-muted);"></div>
-          </div>
-        </div>
-        <button class="icon-btn" id="unpinMsgBtn" title="Открепить" style="padding:4px;">✕</button>
-      </div>
+<!-- Плашка закреплённых сообщений (поддержка нескольких закрепов как в Telegram) -->
+<div class="pinned-banner" id="pinnedBanner">
+  <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+    <div class="pinned-bars-stack" id="pinnedBarsStack"></div>
+    <div style="min-width:0;">
+      <div id="pinnedBannerTitle" style="font-weight:600; color:var(--accent); font-size:12px;">Закреплённое сообщение</div>
+      <div id="pinnedBannerText" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-muted);"></div>
+    </div>
+  </div>
+  <button class="icon-btn" id="unpinMsgBtn" title="Открепить текущее" style="padding:4px;">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+  </button>
+</div>
+
 
       <div class="messages-scroll" id="messagesContainer"></div>
 

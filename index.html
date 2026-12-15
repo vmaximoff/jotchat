@@ -274,6 +274,25 @@
   </div>
 </div>
 
+
+<!-- МОДАЛКА 5: ВОССТАНОВЛЕНИЕ ПРОФИЛЯ ПО КЛЮЧУ (БЕЗ ОБРЕЗАНИЯ ДЛИНЫ) -->
+<div class="modal-backdrop" id="importSecretModal" style="z-index:150;">
+  <div class="modal-card">
+    <div class="modal-title">Восстановить профиль</div>
+    <div style="font-size:12.5px; color:var(--text-muted);">
+      Вставьте строку <code>JOTCHAT_SECRET:...</code>, скопированную с вашего первого устройства:
+    </div>
+    <textarea class="text-input" id="importSecretTextarea" rows="5" placeholder="JOTCHAT_SECRET:eyJ2Ijoy..."></textarea>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-primary" id="confirmImportSecretBtn" style="flex:1;">Восстановить</button>
+      <button class="btn-secondary" id="cancelImportSecretBtn">Отмена</button>
+    </div>
+  </div>
+</div>
+
+
+
+  
   
 <script src="js/lib/qrcode.js"></script>
 <script src="js/core/utils.js"></script>

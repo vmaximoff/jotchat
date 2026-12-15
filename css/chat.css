@@ -56,17 +56,21 @@ html, body {
   z-index: 2;
 }
 
+
+
 .sidebar-header {
-  padding: 10px 12px;
+  padding: 10px 10px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   border-bottom: 1px solid var(--border);
+  overflow: hidden;
 }
 
 .search-input {
   flex: 1;
-  padding: 8px 12px;
+  min-width: 0; /* Позволяет полю сжиматься и не выталкивать кнопки за край */
+  padding: 7px 12px;
   border-radius: 18px;
   border: 1px solid var(--border);
   background: var(--bg);
@@ -76,17 +80,19 @@ html, body {
 }
 
 .icon-btn {
+  flex-shrink: 0; /* Запрещает иконкам сжиматься или обрезаться */
   background: transparent;
   border: none;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 7px;
+  padding: 6px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   transition: background 0.15s, color 0.15s;
 }
+
 .icon-btn:hover { background: var(--surface-hover); color: var(--text); }
 
 .chat-list {

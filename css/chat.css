@@ -182,6 +182,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .chat-header-info { display: flex; align-items: center; gap: 10px; min-width: 0; }

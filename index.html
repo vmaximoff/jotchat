@@ -42,6 +42,15 @@
 
     <div class="chat-list" id="chatList"></div>
 
+<!-- Плашка автообновления приложения -->
+<div id="updateBanner" style="display:none; background:var(--accent); color:#fff; padding:8px 12px; font-size:13px; align-items:center; justify-content:space-between; gap:8px;">
+  <span>✨ Доступно обновление</span>
+  <button id="applyUpdateBtn" style="background:#fff; color:var(--accent); border:none; border-radius:8px; padding:4px 10px; font-weight:600; font-size:12px; cursor:pointer;">
+    Обновить
+  </button>
+</div>
+
+    
     <div class="status-bar">
       <span id="statusText">Инициализация...</span>
       <button class="icon-btn" id="forceSyncBtn" title="Проверить входящие сейчас" style="padding:3px;">
@@ -247,6 +256,15 @@
       <button class="btn-secondary" id="importSecretBtn" style="flex:1; font-size:12px;">Восстановить профиль</button>
     </div>
   </div>
+
+<div style="display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--text-muted); margin-top:4px;">
+  <span id="appVersionLabel">Версия: v9</span>
+  <button type="button" class="btn-secondary" id="checkUpdateBtn" style="padding:5px 10px; font-size:12px;">
+    Проверить обновления
+  </button>
+</div>
+
+  
 </div>
 
 <!-- МОДАЛКА 2: МОЯ QR-ВИЗИТКА -->
@@ -356,12 +374,50 @@
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function() {
-      navigator.serviceWorker.register('./sw.js')
-        .then(function(reg) { window.swRegistration = reg; })
+      var refreshing = false;
+
+      navigator.serviceWorker.addEventListener('controllerchange', function() {
+        if (!refreshing) {
+          refreshing = true;
+          window.location.reload();
+        }
+      });
+
+      function showUpdatePrompt(worker) {
+        var banner = document.getElementById('updateBanner');
+        var btn = document.getElementById('applyUpdateBtn');
+        if (!banner || !btn) return;
+        banner.style.display = 'flex';
+        btn.onclick = function() {
+          btn.disabled = true;
+          btn.textContent = 'Обновление...';
+          worker.postMessage({ type: 'SKIP_WAITING' });
+        };
+      }
+
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+        .then(function(reg) {
+          window.swRegistration = reg;
+
+          if (reg.waiting) {
+            showUpdatePrompt(reg.waiting);
+          }
+
+          reg.addEventListener('updatefound', function() {
+            var newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', function() {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                showUpdatePrompt(newWorker);
+              }
+            });
+          });
+        })
         .catch(function(err) { console.warn('SW reg failed:', err); });
     });
   }
 </script>
+
 
 
 </body>

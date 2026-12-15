@@ -1,11 +1,12 @@
-// sw.js — Оффлайн-кэш статики JotChat PWA
-var CACHE_NAME = 'jotchat-static-v15';
+// sw.js — Оффлайн-кэш и автообновление PWA для JotChat
+var CACHE_NAME = 'jotchat-pwa-v17';
 
 var STATIC_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './css/chat.css',
+  './assets/icons/icon.svg',
   './js/lib/qrcode.js',
   './js/core/utils.js',
   './js/core/crypto.js',
@@ -16,18 +17,19 @@ var STATIC_ASSETS = [
   './js/app.js'
 ];
 
-// Установка и предкэширование всех модулей
 self.addEventListener('install', function(event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function(cache) {
-      return cache.addAll(STATIC_ASSETS);
-    }).then(function() {
-      return self.skipWaiting();
+      // cache: 'reload' заставляет браузер качать свежие файлы с GitHub Pages, минуя HTTP-кэш
+      return Promise.all(
+        STATIC_ASSETS.map(function(url) {
+          return cache.add(new Request(url, { cache: 'reload' }));
+        })
+      );
     })
   );
 });
 
-// Активация и удаление старых версий кэша
 self.addEventListener('activate', function(event) {
   event.waitUntil(
     caches.keys().then(function(keys) {
@@ -42,14 +44,19 @@ self.addEventListener('activate', function(event) {
   );
 });
 
-// Перехват запросов
+// Команда от клиента на немедленное применение обновления
+self.addEventListener('message', function(event) {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('fetch', function(event) {
   var req = event.request;
   if (req.method !== 'GET') return;
 
   var url = req.url;
 
-  // Запросы к облачным API и прокси никогда не кэшируем
   if (
     url.indexOf('yandex.net') !== -1 ||
     url.indexOf('dropboxapi.com') !== -1 ||
@@ -59,7 +66,6 @@ self.addEventListener('fetch', function(event) {
     return;
   }
 
-  // Для статики: мгновенно отдаём из кэша, параллельно обновляем в фоне
   event.respondWith(
     caches.open(CACHE_NAME).then(function(cache) {
       return cache.match(req).then(function(cachedResponse) {
@@ -77,3 +83,4 @@ self.addEventListener('fetch', function(event) {
     })
   );
 });
+

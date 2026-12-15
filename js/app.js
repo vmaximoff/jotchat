@@ -17,7 +17,27 @@
   }
 
 
-    var isSoundEnabled = localStorage.getItem('jotchat_sound') !== '0';
+  var isSoundEnabled = localStorage.getItem('jotchat_sound') !== '0';
+  var sharedAudioCtx = null;
+
+  function getUnlockedAudioContext() {
+    var AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume().catch(function() {});
+    }
+    return sharedAudioCtx;
+  }
+
+  // Разблокируем аудио при первом клике или касании пользователя в любой точке окна
+  ['click', 'touchstart', 'keydown'].forEach(function(evtName) {
+    document.addEventListener(evtName, function() {
+      getUnlockedAudioContext();
+    }, { once: true, passive: true });
+  });
 
   function updateSoundButtonUI() {
     var onEl = document.getElementById('soundIconOn');
@@ -26,15 +46,16 @@
     if (offEl) offEl.style.display = isSoundEnabled ? 'none' : 'block';
   }
 
-  function playIncomingSound() {
+  async function playIncomingSound() {
     if (!isSoundEnabled) return;
     try {
-      var AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      var ctx = new AudioCtx();
+      var ctx = getUnlockedAudioContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
       var now = ctx.currentTime;
 
-      // Мягкий двухтоновый аккорд (ноты Ми5 -> Ля5)
       [659.25, 880.0].forEach(function(freq, idx) {
         var osc = ctx.createOscillator();
         var gain = ctx.createGain();
@@ -52,6 +73,7 @@
       });
     } catch (e) {}
   }
+
 
 
   function formatTime(ts) {
@@ -873,17 +895,35 @@ await window.JotChat.DB.initDB();
       }
     };
   
-// обработчик для звука уведмолений
-      updateSoundButtonUI();
+    // Применение сохранённой темы при запуске (по умолчанию тёмная)
+    function applySavedTheme() {
+      var savedTheme = localStorage.getItem('jotchat_theme') || 'dark';
+      var isDark = savedTheme === 'dark';
+      document.body.classList.toggle('dark', isDark);
+      var metaTheme = document.getElementById('metaThemeColor');
+      if (metaTheme) metaTheme.setAttribute('content', isDark ? '#17212b' : '#ffffff');
+    }
+    applySavedTheme();
+
+    document.getElementById('themeToggleBtn').onclick = function() {
+      var isNowDark = !document.body.classList.contains('dark');
+      localStorage.setItem('jotchat_theme', isNowDark ? 'dark' : 'light');
+      applySavedTheme();
+    };
+
+    // Переключатель звука (без лишнего писка при клике)
+    updateSoundButtonUI();
     var soundToggleBtn = document.getElementById('soundToggleBtn');
     if (soundToggleBtn) {
       soundToggleBtn.onclick = function() {
+        getUnlockedAudioContext(); // Разблокируем AudioContext на будущее
         isSoundEnabled = !isSoundEnabled;
         localStorage.setItem('jotchat_sound', isSoundEnabled ? '1' : '0');
         updateSoundButtonUI();
-        if (isSoundEnabled) playIncomingSound(); // Тестовый проигрыш при включении
+        setStatus(isSoundEnabled ? 'Звук уведомлений включён' : 'Звук уведомлений выключен');
       };
     }
+
 
 
 // обработчик для #checkUpdateBtn

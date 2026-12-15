@@ -98,6 +98,38 @@
     return localMsg;
   }
 
+
+  // Отправка служебного подтверждения о прочтении (без создания пузыря в чате)
+  async function sendReadReceipt(recipientAddr, msgIds) {
+    if (!recipientAddr || !Array.isArray(msgIds) || msgIds.length === 0) return;
+    var DB = window.JotChat.DB;
+    var Protocol = window.JotChat.Protocol;
+
+    var myProfile = await DB.getProfile();
+    if (!myProfile || recipientAddr === myProfile.addr) return; // Для "Избранного" квитанции не нужны
+
+    var contacts = await DB.getAllContacts();
+    var recipient = contacts.find(function(c) { return c.addr === recipientAddr; });
+    if (!recipient) return;
+
+    try {
+      var prepared = await Protocol.prepareOutgoingPackets(myProfile, recipient, {
+        type: 'read_receipt',
+        msgIds: msgIds
+      });
+
+      for (var t = 0; t < prepared.uploadTasks.length; t++) {
+        var task = prepared.uploadTasks[t];
+        var driver = getDriver(task.targetHub.provider);
+        await driver.uploadEnvelope(task.targetHub, task.filename, task.envelope);
+      }
+    } catch (e) {
+      console.warn('Ошибка отправки квитанции прочтения:', e);
+    }
+  }
+
+  
+
   // 2. Обновление карточки диалога в списке чатов
   async function updateChatSummary(chatId, fallbackName, msg, incrementUnread) {
     var DB = window.JotChat.DB;
@@ -173,7 +205,39 @@
 
             if (!unsealed || !unsealed.message) return;
 
-            var msg = unsealed.message;
+                        var msg = unsealed.message;
+
+            // Обработка служебной квитанции о прочтении
+            if (msg.type === 'read_receipt' && Array.isArray(msg.msgIds)) {
+              if (!msg.isSelfCopy) {
+                // Собеседник прочитал наши сообщения — ставим им статус 'read' (двойная галочка)
+                var chatMsgs = await DB.getMessagesByChat(msg.from);
+                var updatedAny = false;
+                for (var r = 0; r < chatMsgs.length; r++) {
+                  if (msg.msgIds.indexOf(chatMsgs[r].id) !== -1 && chatMsgs[r].status !== 'read') {
+                    chatMsgs[r].status = 'read';
+                    await DB.saveMessage(chatMsgs[r]);
+                    updatedAny = true;
+                  }
+                }
+                if (updatedAny && onUpdateCallback) {
+                  onUpdateCallback('messages_read', msg.from);
+                }
+              } else {
+                // Другое наше устройство прочитало диалог с msg.to — сбрасываем счётчик непрочитанных
+                var allChats = await DB.getAllChats();
+                var targetChat = allChats.find(function(c) { return c.chatId === msg.to; });
+                if (targetChat && targetChat.unreadCount > 0) {
+                  targetChat.unreadCount = 0;
+                  await DB.saveChat(targetChat);
+                  if (onUpdateCallback) onUpdateCallback('unread_cleared', msg.to);
+                }
+              }
+              return; // Служебный пакет обработан, пузырь в чат не добавляем
+            }
+
+
+            
             var dialogId = msg.isSelfCopy ? msg.to : msg.from;
             msg.chatId = dialogId;
             msg.verified = unsealed.verified;

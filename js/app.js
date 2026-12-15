@@ -1,8 +1,7 @@
 
-
-
-
 // js/app.js — Главный контроллер интерфейса JotChat PWA
+
+
 (function() {
   var currentChatId = null;
   var qrMediaStream = null;
@@ -17,25 +16,70 @@
   }
 
 
-  var isSoundEnabled = localStorage.getItem('jotchat_sound') !== '0';
-  var sharedAudioCtx = null;
+   var isSoundEnabled = localStorage.getItem('jotchat_sound') !== '0';
+  var notificationAudio = null;
 
-  function getUnlockedAudioContext() {
-    var AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return null;
-    if (!sharedAudioCtx) {
-      sharedAudioCtx = new AudioCtx();
+  // Генерация короткого приятного двухтонового WAV-сигнала в памяти (без внешних файлов)
+  function buildNotificationWavDataUrl() {
+    var sampleRate = 22050;
+    var durationSec = 0.28;
+    var numSamples = Math.floor(sampleRate * durationSec);
+    var buffer = new ArrayBuffer(44 + numSamples * 2);
+    var view = new DataView(buffer);
+
+    function writeStr(offset, str) {
+      for (var i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
     }
-    if (sharedAudioCtx.state === 'suspended') {
-      sharedAudioCtx.resume().catch(function() {});
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, numSamples * 2, true);
+
+    for (var i = 0; i < numSamples; i++) {
+      var t = i / sampleRate;
+      var freq = t < 0.11 ? 659.25 : 880.0; // Ноты Ми5 -> Ля5
+      var localT = t < 0.11 ? t : (t - 0.11);
+      var env = Math.exp(-localT * 18); // Плавное затухание
+      var sample = Math.sin(2 * Math.PI * freq * t) * env * 0.35;
+      view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, sample)) * 32767, true);
     }
-    return sharedAudioCtx;
+
+    var bytes = new Uint8Array(buffer);
+    var bin = '';
+    for (var j = 0; j < bytes.length; j++) bin += String.fromCharCode(bytes[j]);
+    return 'data:audio/wav;base64,' + btoa(bin);
   }
 
-  // Разблокируем аудио при первом клике или касании пользователя в любой точке окна
+  function initNotificationAudio() {
+    if (!notificationAudio) {
+      notificationAudio = new Audio(buildNotificationWavDataUrl());
+      notificationAudio.preload = 'auto';
+    }
+    return notificationAudio;
+  }
+
+  // Тихая разблокировка <audio> при первом касании/клике по экрану
   ['click', 'touchstart', 'keydown'].forEach(function(evtName) {
     document.addEventListener(evtName, function() {
-      getUnlockedAudioContext();
+      var audio = initNotificationAudio();
+      audio.muted = true;
+      audio.play().then(function() {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = false;
+      }).catch(function() {
+        audio.muted = false;
+      });
     }, { once: true, passive: true });
   });
 
@@ -46,30 +90,14 @@
     if (offEl) offEl.style.display = isSoundEnabled ? 'none' : 'block';
   }
 
-  async function playIncomingSound() {
+  function playIncomingSound() {
     if (!isSoundEnabled) return;
     try {
-      var ctx = getUnlockedAudioContext();
-      if (!ctx) return;
-      if (ctx.state === 'suspended') {
-        await ctx.resume();
-      }
-      var now = ctx.currentTime;
-
-      [659.25, 880.0].forEach(function(freq, idx) {
-        var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + idx * 0.09);
-
-        gain.gain.setValueAtTime(0.001, now + idx * 0.09);
-        gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.09 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.09 + 0.28);
-
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + idx * 0.09);
-        osc.stop(now + idx * 0.09 + 0.3);
+      var audio = initNotificationAudio();
+      audio.muted = false;
+      audio.currentTime = 0;
+      audio.play().catch(function(err) {
+        console.warn('Audio play blocked:', err);
       });
     } catch (e) {}
   }

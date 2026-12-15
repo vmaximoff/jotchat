@@ -32,18 +32,23 @@ body.dark {
 
 html, body {
   height: 100%;
+  width: 100%;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
   overflow: hidden;
+  position: fixed; /* Запрещает мобильному браузеру сдвигать всю страницу вверх при открытии клавиатуры */
+  inset: 0;
 }
 
 /* Основной двухпанельный каркас */
 .app-shell {
   display: flex;
-  height: 100dvh;
+  height: 100%;
   width: 100%;
+  overflow: hidden;
 }
+
 
 /* Левая панель: список чатов */
 .sidebar {

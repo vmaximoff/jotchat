@@ -723,19 +723,34 @@ var secretStr = window.JotChat.Protocol.exportSecretIdentity(profile);
 await navigator.clipboard.writeText(secretStr);
 alert('Секретный ключ профиля скопирован! Передайте его на ваше второе устройство (не показывайте посторонним).');
 };
-document.getElementById('importSecretBtn').onclick = async function() {
-var raw = prompt('Вставьте строку JOTCHAT_SECRET:... с вашего первого устройства:');
-if (!raw) return;
-try {
-await window.JotChat.Protocol.importSecretIdentity(raw);
-document.getElementById('profileModal').classList.remove('open');
-await renderChatList();
-startSyncLoop();
-setStatus('Профиль восстановлен');
-} catch (e) {
-alert(e.message);
-}
-};
+
+  
+    document.getElementById('importSecretBtn').onclick = function() {
+      document.getElementById('importSecretTextarea').value = '';
+      document.getElementById('importSecretModal').classList.add('open');
+    };
+
+    document.getElementById('cancelImportSecretBtn').onclick = function() {
+      document.getElementById('importSecretModal').classList.remove('open');
+    };
+
+    document.getElementById('confirmImportSecretBtn').onclick = async function() {
+      var raw = document.getElementById('importSecretTextarea').value;
+      if (!raw.trim()) return alert('Вставьте строку ключа JOTCHAT_SECRET:...');
+      try {
+        await window.JotChat.Protocol.importSecretIdentity(raw);
+        document.getElementById('importSecretModal').classList.remove('open');
+        document.getElementById('profileModal').classList.remove('open');
+        await renderChatList();
+        startSyncLoop();
+        setStatus('Профиль восстановлен');
+      } catch (e) {
+        alert(e.message);
+      }
+    };
+
+
+  
 var profile = await window.JotChat.DB.getProfile();
 if (!profile) {
 setStatus('Требуется настройка профиля');

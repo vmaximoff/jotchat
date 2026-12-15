@@ -1,9 +1,14 @@
+
+
+
+
 // js/app.js — Главный контроллер интерфейса JotChat PWA
 (function() {
   var currentChatId = null;
   var qrMediaStream = null;
     var activeReplyMsg = null;    // Объект сообщения, на которое пишем ответ
   var contextTargetMsg = null;  // Сообщение, для которого открыто контекстное меню
+  var pinnedCycleIndex = 0; // Индекс текущего закреплённого сообщения при переключении
 
 
   function setStatus(text) {
@@ -105,6 +110,7 @@
   async function openChat(chatId) {
     var DB = window.JotChat.DB;
     setReplyTarget(null);
+    pinnedCycleIndex = 0;
     currentChatId = chatId;
     await window.JotChat.Sync.setActiveChat(chatId);
 
@@ -134,29 +140,118 @@
     contextTargetMsg = null;
   }
 
-  function openMsgContextMenu(e, msg) {
+  function getChatPinnedIds(chat) {
+    if (!chat) return [];
+    if (Array.isArray(chat.pinnedMsgIds)) return chat.pinnedMsgIds;
+    if (chat.pinnedMsgId) return [chat.pinnedMsgId]; // Совместимость со старым одиночным закрепом
+    return [];
+  }
+
+  async function openMsgContextMenu(e, msg) {
     if (e && e.preventDefault) e.preventDefault();
     contextTargetMsg = msg;
     var menu = document.getElementById('msgContextMenu');
     if (!menu) return;
 
-    // Скрываем кнопку «Скопировать», если в сообщении нет текста
     document.getElementById('ctxCopyBtn').style.display = msg.text ? 'flex' : 'none';
+
+    // Меняем текст «Закрепить» / «Открепить» в зависимости от статуса сообщения
+    var chats = await window.JotChat.DB.getAllChats();
+    var chat = chats.find(function(c) { return c.chatId === currentChatId; });
+    var pinnedIds = getChatPinnedIds(chat);
+    var isAlreadyPinned = pinnedIds.indexOf(msg.id) !== -1;
+    var pinLabel = document.getElementById('ctxPinLabel');
+    if (pinLabel) pinLabel.textContent = isAlreadyPinned ? 'Открепить' : 'Закрепить';
 
     menu.classList.add('open');
 
-    // Координаты клика или касания
     var clientX = (e.touches && e.touches[0]) ? e.touches[0].clientX : (e.clientX || 100);
     var clientY = (e.touches && e.touches[0]) ? e.touches[0].clientY : (e.clientY || 100);
 
     var menuW = menu.offsetWidth || 180;
-    var menuH = menu.offsetHeight || 160;
+    var menuH = menu.offsetHeight || 165;
     var left = Math.min(clientX, window.innerWidth - menuW - 12);
     var top = Math.min(clientY, window.innerHeight - menuH - 12);
 
     menu.style.left = Math.max(12, left) + 'px';
     menu.style.top = Math.max(12, top) + 'px';
   }
+
+  async function updatePinnedBanner(chatId) {
+    var banner = document.getElementById('pinnedBanner');
+    if (!banner || !chatId) return;
+
+    var chats = await window.JotChat.DB.getAllChats();
+    var chat = chats.find(function(c) { return c.chatId === chatId; });
+    var pinnedIds = getChatPinnedIds(chat);
+
+    if (pinnedIds.length === 0) {
+      banner.classList.remove('open');
+      return;
+    }
+
+    var msgs = await window.JotChat.DB.getMessagesByChat(chatId);
+    // Оставляем только существующие в истории сообщения
+    var validPinnedMsgs = pinnedIds
+      .map(function(id) { return msgs.find(function(m) { return m.id === id; }); })
+      .filter(Boolean);
+
+    if (validPinnedMsgs.length === 0) {
+      banner.classList.remove('open');
+      return;
+    }
+
+    if (pinnedCycleIndex >= validPinnedMsgs.length) {
+      pinnedCycleIndex = validPinnedMsgs.length - 1;
+    }
+    var currentPinned = validPinnedMsgs[pinnedCycleIndex];
+
+    // Отрисовываем сегменты рисок слева (как в Telegram)
+    var stackEl = document.getElementById('pinnedBarsStack');
+    if (stackEl) {
+      stackEl.innerHTML = '';
+      var visibleCount = Math.min(validPinnedMsgs.length, 4);
+      var activeSeg = pinnedCycleIndex % visibleCount;
+      for (var s = 0; s < visibleCount; s++) {
+        var seg = document.createElement('div');
+        seg.className = 'pinned-bar-segment' + (s === activeSeg ? ' active' : '');
+        stackEl.appendChild(seg);
+      }
+    }
+
+    var titleEl = document.getElementById('pinnedBannerTitle');
+    if (titleEl) {
+      titleEl.textContent = validPinnedMsgs.length > 1
+        ? 'Закреплённое сообщение #' + (pinnedCycleIndex + 1) + ' из ' + validPinnedMsgs.length
+        : 'Закреплённое сообщение';
+    }
+    document.getElementById('pinnedBannerText').textContent = currentPinned.text || '📎 Вложение';
+    banner.classList.add('open');
+
+    // По клику на плашку прокручиваем к сообщению и переключаем на следующее закреплённое
+    banner.onclick = async function(e) {
+      if (e.target.closest('#unpinMsgBtn')) return;
+      var targetEl = document.querySelector('[data-msg-id="' + currentPinned.id + '"]');
+      if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+      if (validPinnedMsgs.length > 1) {
+        pinnedCycleIndex = (pinnedCycleIndex + 1) % validPinnedMsgs.length;
+        await updatePinnedBanner(chatId);
+      }
+    };
+
+    // Кнопка крестика открепляет текущее отображаемое сообщение
+    document.getElementById('unpinMsgBtn').onclick = async function(e) {
+      e.stopPropagation();
+      chat.pinnedMsgIds = validPinnedMsgs
+        .filter(function(m) { return m.id !== currentPinned.id; })
+        .map(function(m) { return m.id; });
+      delete chat.pinnedMsgId;
+      await window.JotChat.DB.saveChat(chat);
+      await updatePinnedBanner(chatId);
+    };
+  }
+
 
   function setReplyTarget(msg) {
     activeReplyMsg = msg;
@@ -171,29 +266,7 @@
     document.getElementById('messageInput').focus();
   }
 
-  async function updatePinnedBanner(chatId) {
-    var banner = document.getElementById('pinnedBanner');
-    if (!banner || !chatId) return;
-    var chats = await window.JotChat.DB.getAllChats();
-    var chat = chats.find(function(c) { return c.chatId === chatId; });
-    if (!chat || !chat.pinnedMsgId) {
-      banner.classList.remove('open');
-      return;
-    }
-    var msgs = await window.JotChat.DB.getMessagesByChat(chatId);
-    var pinned = msgs.find(function(m) { return m.id === chat.pinnedMsgId; });
-    if (!pinned) {
-      banner.classList.remove('open');
-      return;
-    }
-    document.getElementById('pinnedBannerText').textContent = pinned.text || '📎 Вложение';
-    banner.classList.add('open');
-    banner.onclick = function(e) {
-      if (e.target.id === 'unpinMsgBtn') return;
-      var targetEl = document.querySelector('[data-msg-id="' + pinned.id + '"]');
-      if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    };
-  }
+
 
 
   
@@ -284,14 +357,27 @@
       footer.className = 'msg-footer';
 
       var timeSpan = document.createElement('span');
-      var statusIcon = '';
+      timeSpan.style.cssText = 'display:inline-flex; align-items:center; gap:3px;';
+      var timeStr = formatTime(m.sentAt);
+
       if (isOut) {
-        statusIcon = m.status === 'sending' ? '⏳' : (m.status === 'error' ? '⚠️' : '✓');
+        var outSvg = '';
+        if (m.status === 'sending') {
+          outSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>';
+        } else if (m.status === 'error') {
+          outSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ff6b6b" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+        } else {
+          outSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+        }
+        timeSpan.innerHTML = timeStr + ' ' + outSvg;
       } else if (m.verified) {
-        statusIcon = '🔒';
+        var lockSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Подпись ECDSA подтверждена"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+        timeSpan.innerHTML = timeStr + ' ' + lockSvg;
+      } else {
+        timeSpan.textContent = timeStr;
       }
-      timeSpan.textContent = formatTime(m.sentAt) + ' ' + statusIcon;
       footer.appendChild(timeSpan);
+
 
       // Кнопка повторной отправки остаётся только при ошибке доставки
       if (isOut && m.status === 'error') {
@@ -704,7 +790,7 @@ await window.JotChat.DB.initDB();
       closeMsgContextMenu();
     };
 
-    // Пункт 3: Закрепить
+    // Пункт 3: Закрепить / Открепить (поддержка нескольких сообщений)
     document.getElementById('ctxPinBtn').onclick = async function() {
       if (contextTargetMsg && currentChatId) {
         var chats = await window.JotChat.DB.getAllChats();
@@ -712,13 +798,26 @@ await window.JotChat.DB.initDB();
           chatId: currentChatId,
           title: document.getElementById('headerTitle').textContent
         };
-        chat.pinnedMsgId = contextTargetMsg.id;
+        var list = getChatPinnedIds(chat).slice();
+        var idx = list.indexOf(contextTargetMsg.id);
+
+        if (idx === -1) {
+          list.push(contextTargetMsg.id);
+          pinnedCycleIndex = list.length - 1;
+          setStatus('Сообщение закреплено (' + list.length + ')');
+        } else {
+          list.splice(idx, 1);
+          setStatus('Сообщение откреплено');
+        }
+
+        chat.pinnedMsgIds = list;
+        delete chat.pinnedMsgId;
         await window.JotChat.DB.saveChat(chat);
         await updatePinnedBanner(currentChatId);
-        setStatus('Сообщение закреплено');
       }
       closeMsgContextMenu();
     };
+
 
     // Пункт 4: Удалить (последний пункт)
     document.getElementById('ctxDeleteBtn').onclick = async function() {

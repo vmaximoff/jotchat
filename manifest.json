@@ -1,20 +1,20 @@
 {
-  "name": "JotChat — E2EE Dead-Drop Messenger",
+  "id": "./index.html",
+  "name": "JotChat - Serverless E2EE Messenger",
   "short_name": "JotChat",
-  "description": "Автономный бессерверный E2EE-мессенджер на базе облачных хранилищ",
+  "description": "Serverless end-to-end encrypted messenger",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "background_color": "#17212b",
   "theme_color": "#17212b",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%233390ec'/%3E%3Cpath d='M48 64h96v56H84l-24 20v-20H48z' fill='%23fff'/%3E%3C/svg%3E",
-      "sizes": "192x192",
+      "src": "./assets/icons/icon.svg",
+      "sizes": "192x192 512x512 any",
       "type": "image/svg+xml",
-      "purpose": "any"
+      "purpose": "any maskable"
     }
   ]
-
 }

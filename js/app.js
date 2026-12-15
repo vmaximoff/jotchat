@@ -944,13 +944,14 @@ await window.JotChat.DB.initDB();
     var soundToggleBtn = document.getElementById('soundToggleBtn');
     if (soundToggleBtn) {
       soundToggleBtn.onclick = function() {
-        getUnlockedAudioContext(); // Разблокируем AudioContext на будущее
+        initNotificationAudio();
         isSoundEnabled = !isSoundEnabled;
         localStorage.setItem('jotchat_sound', isSoundEnabled ? '1' : '0');
         updateSoundButtonUI();
         setStatus(isSoundEnabled ? 'Звук уведомлений включён' : 'Звук уведомлений выключен');
       };
     }
+
 
 
 

@@ -164,24 +164,71 @@
   }
 
 
-  // 4. Экспорт/импорт приватных ключей профиля для переноса на второе устройство (телефон <-> ПК)
+  // 4. Компактный экспорт/импорт приватных ключей профиля (сжимает JWK в ~3 раза)
   function exportSecretIdentity(profile) {
-    return TRANSFER_PREFIX + utf8ToB64(JSON.stringify(profile));
+    var compact = {
+      v: 2,
+      a: profile.addr,
+      n: profile.name,
+      ep: profile.encPubKey,
+      ed: profile.encPrivJwk.d, // Приватный скаляр d (43 символа)
+      ex: profile.encPrivJwk.x,
+      ey: profile.encPrivJwk.y,
+      sp: profile.signPubKey,
+      sd: profile.signPrivJwk.d,
+      sx: profile.signPrivJwk.x,
+      sy: profile.signPrivJwk.y,
+      mh: profile.myHub,
+      ph: profile.publicHub
+    };
+    return TRANSFER_PREFIX + utf8ToB64(JSON.stringify(compact));
   }
 
   async function importSecretIdentity(rawString) {
-    var clean = (rawString || '').trim();
+    var clean = (rawString || '').replace(/\s+/g, '').trim();
     if (clean.indexOf(TRANSFER_PREFIX) !== 0) {
       throw new Error('Неверный формат секретного ключа профиля');
     }
-    var profile = JSON.parse(b64ToUtf8(clean.slice(TRANSFER_PREFIX.length)));
-    if (!profile.encPrivJwk || !profile.signPrivJwk || !profile.addr) {
-      throw new Error('Секретный ключ повреждён');
+    var obj = JSON.parse(b64ToUtf8(clean.slice(TRANSFER_PREFIX.length)));
+    var profile;
+
+    if (obj.v === 2 && obj.ed && obj.sd) {
+      profile = {
+        id: 'me',
+        addr: obj.a,
+        name: obj.n,
+        encPubKey: obj.ep,
+        encPrivJwk: {
+          kty: 'EC', crv: 'P-256', ext: true,
+          key_ops: ['deriveKey'],
+          d: obj.ed, x: obj.ex, y: obj.ey
+        },
+        signPubKey: obj.sp,
+        signPrivJwk: {
+          kty: 'EC', crv: 'P-256', ext: true,
+          key_ops: ['sign'],
+          d: obj.sd, x: obj.sx, y: obj.sy
+        },
+        myHub: obj.mh,
+        publicHub: obj.ph || obj.mh,
+        createdAt: Date.now()
+      };
+    } else {
+      // Обратная совместимость со старым длинным форматом v1
+      if (!obj.encPrivJwk || !obj.signPrivJwk || !obj.addr) {
+        throw new Error('Секретный ключ повреждён или вставлен не полностью');
+      }
+      profile = obj;
     }
+
     await window.JotChat.DB.saveProfile(profile);
     return profile;
   }
 
+
+
+
+  
   // 5. Подготовка пакета для отправки (возвращает [задача_получателю, задача_себе])
   async function prepareOutgoingPackets(myProfile, recipientContact, payloadData) {
     var Crypto = window.JotChat.Crypto;

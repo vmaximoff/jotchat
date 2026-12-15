@@ -72,8 +72,32 @@
         </div>
       </header>
 
+        <!-- Плашка закреплённого сообщения -->
+      <div class="pinned-banner" id="pinnedBanner">
+        <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+          <div class="pinned-bar-line"></div>
+          <div style="min-width:0;">
+            <div style="font-weight:600; color:var(--accent); font-size:12px;">Закреплённое сообщение</div>
+            <div id="pinnedBannerText" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-muted);"></div>
+          </div>
+        </div>
+        <button class="icon-btn" id="unpinMsgBtn" title="Открепить" style="padding:4px;">✕</button>
+      </div>
+
       <div class="messages-scroll" id="messagesContainer"></div>
 
+<!-- Плашка ответа на сообщение над полем ввода -->
+      <div class="composer-reply-bar" id="composerReplyBar">
+        <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+          <div class="pinned-bar-line"></div>
+          <div style="min-width:0;">
+            <div id="replyBarAuthor" style="font-weight:600; color:var(--accent); font-size:12.5px;"></div>
+            <div id="replyBarText" style="font-size:13px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+          </div>
+        </div>
+        <button class="icon-btn" id="cancelReplyBtn" title="Отменить ответ" style="padding:4px;">✕</button>
+      </div>
+      
       <div class="composer">
         <input type="file" id="attachPhotoInput" accept="image/*" style="display:none;">
         <button class="icon-btn" id="attachPhotoBtn" title="Прикрепить фото (сжатие в WebP)">

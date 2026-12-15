@@ -194,6 +194,28 @@
     });
   }
 
+
+
+  function pushNavState(viewName) {
+    try {
+      if (!history.state || history.state.view !== viewName) {
+        history.pushState({ view: viewName }, '');
+      }
+    } catch (e) {}
+  }
+
+  function closeActiveChatUI() {
+    currentChatId = null;
+    window.JotChat.Sync.setActiveChat(null);
+    setReplyTarget(null);
+    setComposerFullscreen(false);
+    document.getElementById('appShell').classList.remove('chat-open');
+    renderChatList(document.getElementById('chatSearchInput').value);
+  }
+
+
+
+  
   // 2. Открытие диалога и рендер истории сообщений
   async function openChat(chatId) {
     var DB = window.JotChat.DB;
@@ -203,6 +225,7 @@
     await window.JotChat.Sync.setActiveChat(chatId);
 
     document.getElementById('appShell').classList.add('chat-open');
+    pushNavState('chat');
     document.getElementById('emptyChatState').style.display = 'none';
     document.getElementById('activeChatBox').style.display = 'flex';
 
@@ -546,6 +569,7 @@
     } : null;
 
     input.value = '';
+    setComposerFullscreen(false); autoResizeComposer();
     setReplyTarget(null);
 
     try {
@@ -958,6 +982,69 @@ await window.JotChat.DB.initDB();
       }
     };
 
+
+    // Авторост поля ввода при наборе текста
+    var msgInput = document.getElementById('messageInput');
+    if (msgInput) {
+      msgInput.addEventListener('input', autoResizeComposer);
+    }
+
+    var expandBtn = document.getElementById('expandComposerBtn');
+    if (expandBtn) {
+      expandBtn.onclick = function() { setComposerFullscreen(true); };
+    }
+
+    var collapseBtn = document.getElementById('collapseComposerBtn');
+    if (collapseBtn) {
+      collapseBtn.onclick = function() {
+        if (history.state && history.state.view === 'composer_full') {
+          history.back();
+        } else {
+          setComposerFullscreen(false);
+        }
+      };
+    }
+
+    // Кнопка «Назад» в шапке мобильной версии
+    document.getElementById('mobileBackBtn').onclick = function() {
+      if (history.state && history.state.view === 'chat') {
+        history.back();
+      } else {
+        closeActiveChatUI();
+      }
+    };
+
+    // Перехват системного жеста «Назад» на смартфоне и кнопки «Назад» в браузере
+    window.addEventListener('popstate', function() {
+      // 1. Сначала закрываем открытые модальные окна или контекстное меню
+      var openModals = document.querySelectorAll('.modal-backdrop.open');
+      if (openModals.length > 0) {
+        openModals.forEach(function(m) { m.classList.remove('open'); });
+        stopQrCamera();
+        return;
+      }
+      var ctxMenu = document.getElementById('msgContextMenu');
+      if (ctxMenu && ctxMenu.classList.contains('open')) {
+        closeMsgContextMenu();
+        return;
+      }
+
+      // 2. Затем сворачиваем полноэкранный редактор, если он открыт
+      var composer = document.getElementById('composerBox');
+      if (composer && composer.classList.contains('fullscreen')) {
+        setComposerFullscreen(false);
+        return;
+      }
+
+      // 3. Возвращаемся из открытого диалога к списку чатов
+      if (currentChatId) {
+        closeActiveChatUI();
+      }
+    });
+
+
+
+  
     // Фиксация интерфейса над экранной клавиатурой на мобильных устройствах
     if (window.visualViewport) {
       var syncViewportHeight = function() {

@@ -446,6 +446,7 @@
               img.src = imgSrc;
               img.onclick = function() {
                 document.getElementById('lightboxImg').src = imgSrc;
+                pushNavState('modal');
                 document.getElementById('lightboxModal').classList.add('open');
               };
               bubble.appendChild(img);
@@ -646,6 +647,7 @@
         document.getElementById('ghHubToken').value = hub.token || '';
       }
     }
+    pushNavState('modal');
     document.getElementById('profileModal').classList.add('open');
   }
 
@@ -827,6 +829,7 @@ document.getElementById('copyMyCardBtn').onclick = async function() {
 await navigator.clipboard.writeText(cardStr);
 setStatus('Визитка скопирована (' + parsedPreview.hub.inboxPath + ')');
 };
+  pushNavState('modal');
 document.getElementById('myQrModal').classList.add('open');
 }
 function stopQrCamera() {
@@ -844,6 +847,8 @@ if (hubList) {
 hubList.style.display = 'none';
 hubList.innerHTML = '';
 }
+
+  pushNavState('modal');
 document.getElementById('addContactModal').classList.add('open');
 if ('BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
 try {
@@ -1274,11 +1279,9 @@ document.getElementById('attachPhotoInput').onchange = function(e) {
 if (e.target.files[0]) handleAttachPhoto(e.target.files[0]);
 e.target.value = '';
 };
-document.getElementById('mobileBackBtn').onclick = function() {
-currentChatId = null;
-window.JotChat.Sync.setActiveChat(null);
-document.getElementById('appShell').classList.remove('chat-open');
-};
+
+
+  
 document.getElementById('chatSearchInput').oninput = function(e) {
 renderChatList(e.target.value);
 };

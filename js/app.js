@@ -922,6 +922,26 @@ await window.JotChat.DB.initDB();
         closeMsgContextMenu();
       }
     };
+
+    // Фиксация интерфейса над экранной клавиатурой на мобильных устройствах
+    if (window.visualViewport) {
+      var syncViewportHeight = function() {
+        var shell = document.getElementById('appShell');
+        if (shell) {
+          shell.style.height = window.visualViewport.height + 'px';
+        }
+        window.scrollTo(0, 0);
+        var msgBox = document.getElementById('messagesContainer');
+        if (msgBox) {
+          msgBox.scrollTop = msgBox.scrollHeight;
+        }
+      };
+      window.visualViewport.addEventListener('resize', syncViewportHeight);
+      window.visualViewport.addEventListener('scroll', syncViewportHeight);
+      syncViewportHeight();
+    }
+
+
   
     // Применение сохранённой темы при запуске (по умолчанию тёмная)
     function applySavedTheme() {
@@ -1140,9 +1160,8 @@ document.getElementById('appShell').classList.remove('chat-open');
 document.getElementById('chatSearchInput').oninput = function(e) {
 renderChatList(e.target.value);
 };
-document.getElementById('themeToggleBtn').onclick = function() {
-document.body.classList.toggle('dark');
-};
+
+  
 document.getElementById('forceSyncBtn').onclick = function() {
 setStatus('Проверка входящих...');
 window.JotChat.Sync.pollInbox();

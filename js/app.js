@@ -497,6 +497,41 @@
   }
 
 
+  function autoResizeComposer() {
+    var input = document.getElementById('messageInput');
+    var composer = document.getElementById('composerBox');
+    var expandBtn = document.getElementById('expandComposerBtn');
+    if (!input) return;
+
+    if (composer && composer.classList.contains('fullscreen')) {
+      input.style.height = '';
+      if (expandBtn) expandBtn.style.display = 'none';
+      return;
+    }
+
+    input.style.height = '38px';
+    var nextHeight = Math.min(input.scrollHeight, 132);
+    input.style.height = Math.max(38, nextHeight) + 'px';
+
+    // Показываем кнопку «На весь экран», когда текст занимает 3+ строки (высота > 75px)
+    if (expandBtn) {
+      expandBtn.style.display = input.scrollHeight > 75 ? 'inline-flex' : 'none';
+    }
+  }
+
+  function setComposerFullscreen(isFull) {
+    var composer = document.getElementById('composerBox');
+    var input = document.getElementById('messageInput');
+    if (!composer) return;
+    composer.classList.toggle('fullscreen', isFull);
+    if (isFull) {
+      pushNavState('composer_full');
+    }
+    autoResizeComposer();
+    if (input) input.focus();
+  }
+
+  
 
   // 3. Отправка текста или сжатого WebP-фото
   async function handleSendText() {

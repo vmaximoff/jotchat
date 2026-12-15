@@ -535,6 +535,27 @@ html, body {
   background: var(--border);
   transition: background 0.15s;
 }
+
+
+/* Разделители дат в ленте сообщений (СЕГОДНЯ / ВЧЕРА / DD месяц) */
+.date-divider {
+  align-self: center;
+  background: rgba(0, 0, 0, 0.25);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 14px;
+  margin: 10px 0;
+  user-select: none;
+  letter-spacing: 0.3px;
+}
+
+body:not(.dark) .date-divider {
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--text-muted);
+}
+
 .pinned-bar-segment.active {
   background: var(--accent);
 }

@@ -518,7 +518,8 @@ return;
 }
 btn.disabled = true;
 listBox.style.display = 'flex';
-listBox.innerHTML = 'Загрузка списка участников...';
+listBox.innerHTML = '<div style="font-size:12.5px; color:var(--text-muted); text-align:center; padding:8px;">Загрузка списка участников...</div>';
+
 try {
 var driver = window.JotChat.Drivers[profile.myHub.provider];
 var users = await driver.listHubUsers(profile.myHub);
@@ -526,7 +527,8 @@ var others = users.filter(function(u) {
 return u && u.addr && u.addr !== profile.addr && u.encPubKey;
 });
 if (others.length === 0) {
-listBox.innerHTML = 'Других участников в этом хабе пока нет';
+listBox.innerHTML = '<div style="font-size:12.5px; color:var(--text-muted); text-align:center; padding:8px;">Других участников в этом хабе пока нет</div>';
+
 return;
 }
 listBox.innerHTML = '';
@@ -536,8 +538,10 @@ row.style.cssText = 'display:flex; align-items:center; justify-content:space-bet
 var info = document.createElement('div');
 info.style.minWidth = '0';
 info.innerHTML =
-'' + escapeHtml(u.name || u.addr) + '' +
-'' + escapeHtml(u.addr) + '';
+  '<div style="font-weight:600; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + escapeHtml(u.name || u.addr) + '</div>' +
+  '<div style="font-size:11.5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + escapeHtml(u.addr) + '</div>';
+
+  
 var addBtn = document.createElement('button');
 addBtn.className = 'btn-primary';
 addBtn.style.cssText = 'padding:6px 12px; font-size:12.5px; flex-shrink:0;';
@@ -566,7 +570,8 @@ row.appendChild(addBtn);
 listBox.appendChild(row);
 });
 } catch (e) {
-listBox.innerHTML = 'Ошибка загрузки: ' + escapeHtml(e.message || e) + '';
+listBox.innerHTML = '<div style="font-size:12.5px; color:var(--danger); text-align:center; padding:8px;">Ошибка загрузки: ' + escapeHtml(e.message || e) + '</div>';
+
 } finally {
 btn.disabled = false;
 }

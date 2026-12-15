@@ -247,29 +247,81 @@ html, body {
 }
 
 /* Поле ввода */
+/* Поле ввода */
 .composer {
   background: var(--surface);
   border-top: 1px solid var(--border);
-  padding: 10px 14px;
+  padding: 8px 12px;
   display: flex;
   align-items: flex-end;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
+  transition: background 0.15s;
 }
 
 .composer-input {
   flex: 1;
-  max-height: 120px;
+  min-width: 0;
+  max-height: 132px; /* ~6 строк до появления внутренней прокрутки */
   min-height: 38px;
-  padding: 9px 14px;
+  height: 38px;
+  padding: 8px 14px;
   border-radius: 20px;
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text);
   font-family: inherit;
   font-size: 14.5px;
+  line-height: 1.4;
   resize: none;
   outline: none;
+  overflow-y: auto;
 }
+
+/* Полноэкранный режим редактора сообщений (как в Telegram) */
+.composer.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 12px;
+  gap: 10px;
+}
+
+.composer.fullscreen .composer-input {
+  flex: 1;
+  max-height: none;
+  height: 100%;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 15.5px;
+}
+
+.composer-fullscreen-bar {
+  display: none;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.composer.fullscreen .composer-fullscreen-bar {
+  display: flex;
+}
+
+.composer-actions-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.composer.fullscreen .composer-actions-row {
+  justify-content: space-between;
+}
+
 
 .send-btn {
   background: var(--accent);

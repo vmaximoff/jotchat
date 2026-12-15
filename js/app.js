@@ -110,6 +110,54 @@
     return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
   }
 
+
+    var MONTHS_GENITIVE = [
+    'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+    'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'
+  ];
+
+  function getDayStartTs(ts) {
+    var d = new Date(ts);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  }
+
+  // Формат плашки-разделителя внутри переписки (СЕГОДНЯ / ВЧЕРА / DD МЕСЯЦ)
+  function formatDateSeparator(ts) {
+    if (!ts) return '';
+    var todayStart = getDayStartTs(Date.now());
+    var msgDayStart = getDayStartTs(ts);
+    var diffDays = Math.round((todayStart - msgDayStart) / 86400000);
+
+    if (diffDays === 0) return 'СЕГОДНЯ';
+    if (diffDays === 1) return 'ВЧЕРА';
+
+    var d = new Date(ts);
+    var label = d.getDate() + ' ' + MONTHS_GENITIVE[d.getMonth()].toUpperCase();
+    if (d.getFullYear() !== new Date().getFullYear()) {
+      label += ' ' + d.getFullYear();
+    }
+    return label;
+  }
+
+  // Формат времени справа в общем списке чатов (ЧЧ:ММ / ВЧЕРА ЧЧ:ММ / DD месяц)
+  function formatChatListTime(ts) {
+    if (!ts) return '';
+    var todayStart = getDayStartTs(Date.now());
+    var msgDayStart = getDayStartTs(ts);
+    var diffDays = Math.round((todayStart - msgDayStart) / 86400000);
+
+    if (diffDays === 0) return formatTime(ts);
+    if (diffDays === 1) return 'ВЧЕРА ' + formatTime(ts);
+
+    var d = new Date(ts);
+    var label = d.getDate() + ' ' + MONTHS_GENITIVE[d.getMonth()];
+    if (d.getFullYear() !== new Date().getFullYear()) {
+      label += ' ' + d.getFullYear();
+    }
+    return label;
+  }
+
+
   function escapeHtml(str) {
     return String(str || '')
       .replace(/&/g, '&amp;')
@@ -176,7 +224,7 @@
           '<div class="chat-meta">' +
             '<div class="chat-top">' +
               '<span class="chat-title">' + escapeHtml(item.title || item.chatId) + '</span>' +
-              '<span class="chat-time">' + (item.lastAt ? formatTime(item.lastAt) : '') + '</span>' +
+              '<span class="chat-time">' + (item.lastAt ? formatChatListTime(item.lastAt) : '') + '</span>' +
             '</div>' +
             '<div class="chat-bottom">' +
               '<span class="chat-preview">' + escapeHtml(item.lastMessage || '') + '</span>' +
@@ -390,9 +438,22 @@
     container.innerHTML = '';
 
     await updatePinnedBanner(chatId);
-
+   var lastDayStart = null; // Отслеживаем смену дня
+    
     for (var i = 0; i < msgs.length; i++) {
       var m = msgs[i];
+
+// Если наступил новый день — вставляем плашку с датой
+      if (m.sentAt) {
+        var currentDayStart = getDayStartTs(m.sentAt);
+        if (currentDayStart !== lastDayStart) {
+          var divider = document.createElement('div');
+          divider.className = 'date-divider';
+          divider.textContent = formatDateSeparator(m.sentAt);
+          container.appendChild(divider);
+          lastDayStart = currentDayStart;
+        }
+      }
       var isOut = profile && (m.from === profile.addr || m.isSelfCopy);
 
       var row = document.createElement('div');

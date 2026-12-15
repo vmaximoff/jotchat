@@ -16,6 +16,44 @@
     if (el) el.textContent = text;
   }
 
+
+    var isSoundEnabled = localStorage.getItem('jotchat_sound') !== '0';
+
+  function updateSoundButtonUI() {
+    var onEl = document.getElementById('soundIconOn');
+    var offEl = document.getElementById('soundIconOff');
+    if (onEl) onEl.style.display = isSoundEnabled ? 'block' : 'none';
+    if (offEl) offEl.style.display = isSoundEnabled ? 'none' : 'block';
+  }
+
+  function playIncomingSound() {
+    if (!isSoundEnabled) return;
+    try {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      var ctx = new AudioCtx();
+      var now = ctx.currentTime;
+
+      // Мягкий двухтоновый аккорд (ноты Ми5 -> Ля5)
+      [659.25, 880.0].forEach(function(freq, idx) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+
+        gain.gain.setValueAtTime(0.001, now + idx * 0.09);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.09 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.09 + 0.28);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.09);
+        osc.stop(now + idx * 0.09 + 0.3);
+      });
+    } catch (e) {}
+  }
+
+
   function formatTime(ts) {
     if (!ts) return '';
     var d = new Date(ts);
@@ -737,19 +775,23 @@ alert(e.message || 'Не удалось прочитать визитку');
 }
 }
 // 7. Запуск цикла фоновой синхронизации
-function startSyncLoop() {
-window.JotChat.Sync.startPolling(async function(event, data) {
-if (event === 'message_sent' || event === 'message_delivered' || event === 'message_error') {
-await renderMessages(currentChatId);
-await renderChatList(document.getElementById('chatSearchInput').value);
-} else if (event === 'inbox_updated') {
-setStatus('Обновлено в ' + formatTime(Date.now()));
-await renderChatList(document.getElementById('chatSearchInput').value);
-if (currentChatId) await renderMessages(currentChatId);
-}
-});
-setStatus('Онлайн • E2EE активно');
-}
+  function startSyncLoop() {
+    window.JotChat.Sync.startPolling(async function(event, data) {
+      if (event === 'message_sent' || event === 'message_delivered' || event === 'message_error') {
+        await renderMessages(currentChatId);
+        await renderChatList(document.getElementById('chatSearchInput').value);
+      } else if (event === 'inbox_updated') {
+        setStatus('Обновлено в ' + formatTime(Date.now()));
+        if (data && data.hasNewIncoming) {
+          playIncomingSound();
+        }
+        await renderChatList(document.getElementById('chatSearchInput').value);
+        if (currentChatId) await renderMessages(currentChatId);
+      }
+    });
+    setStatus('Онлайн • E2EE активно');
+  }
+
 // 8. Привязка событий DOM при загрузке
 document.addEventListener('DOMContentLoaded', async function() {
 await window.JotChat.DB.initDB();
@@ -830,6 +872,18 @@ await window.JotChat.DB.initDB();
         closeMsgContextMenu();
       }
     };
+  
+// обработчик для звука уведмолений
+      updateSoundButtonUI();
+    var soundToggleBtn = document.getElementById('soundToggleBtn');
+    if (soundToggleBtn) {
+      soundToggleBtn.onclick = function() {
+        isSoundEnabled = !isSoundEnabled;
+        localStorage.setItem('jotchat_sound', isSoundEnabled ? '1' : '0');
+        updateSoundButtonUI();
+        if (isSoundEnabled) playIncomingSound(); // Тестовый проигрыш при включении
+      };
+    }
 
 
 // обработчик для #checkUpdateBtn

@@ -104,6 +104,7 @@
   // 2. Открытие диалога и рендер истории сообщений
   async function openChat(chatId) {
     var DB = window.JotChat.DB;
+    setReplyTarget(null);
     currentChatId = chatId;
     await window.JotChat.Sync.setActiveChat(chatId);
 

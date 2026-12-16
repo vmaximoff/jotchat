@@ -62,11 +62,12 @@
     return dbOp('contacts', 'readonly', function(s) { return s.getAll(); }).then(function(r) { return r || []; });
   }
 
-   async function saveContact(contact) {
+
+
+    async function saveContact(contact) {
     var existingList = await getAllContacts();
     var nickPrefix = (contact.addr || '').split('@')[0];
 
-    // Ищем существующего собеседника по ключу шифрования, ключу подписи ИЛИ по совпадению никнейма
     var samePerson = existingList.find(function(c) {
       return (c.encPubKey && contact.encPubKey && c.encPubKey === contact.encPubKey) ||
              (c.signPubKey && contact.signPubKey && c.signPubKey === contact.signPubKey) ||
@@ -80,15 +81,13 @@
       var newHubs = (Array.isArray(contact.hubs) && contact.hubs.length > 0)
         ? contact.hubs
         : [contact.hub];
-      var mergedHubs = oldHubs.slice();
 
-      newHubs.forEach(function(nh) {
-        if (!nh || !nh.provider) return;
-        var exists = mergedHubs.some(function(oh) {
-          return oh.provider === nh.provider && oh.inboxPath === nh.inboxPath;
-        });
-        if (!exists) mergedHubs.push(nh);
+      // Обновляем хабы: для каждого провайдера оставляем только самый свежий хаб из новой визитки
+      var newProviders = newHubs.filter(Boolean).map(function(h) { return h.provider; });
+      var keptOldHubs = oldHubs.filter(function(oh) {
+        return oh && oh.provider && newProviders.indexOf(oh.provider) === -1;
       });
+      var mergedHubs = newHubs.filter(Boolean).concat(keptOldHubs);
 
       samePerson.hub = mergedHubs[0] || samePerson.hub;
       samePerson.hubs = mergedHubs;
@@ -108,6 +107,8 @@
     await dbOp('contacts', 'readwrite', function(s) { return s.put(contact); });
     return contact;
   }
+
+     
 
 
   function getAllChats() {

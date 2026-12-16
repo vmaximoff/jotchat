@@ -12,19 +12,33 @@
   // 1. ДРАЙВЕР ЯНДЕКС ДИСКА
   // =========================================================================
   var YandexDriver = {
-    async ensurePath(token, folderPath) {
+
+        async ensurePath(token, folderPath) {
+      this._ensuredPaths = this._ensuredPaths || {};
       var clean = (folderPath || 'inbox').replace(/^\/+|\/+$/g, '');
+      var cacheKey = token.slice(-8) + ':' + clean;
+      if (this._ensuredPaths[cacheKey]) return;
+
       var parts = clean.split('/');
       var acc = '';
       for (var i = 0; i < parts.length; i++) {
         if (!parts[i]) continue;
         acc = acc ? (acc + '/' + parts[i]) : parts[i];
-        await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/' + acc), {
+        var subKey = token.slice(-8) + ':' + acc;
+        if (this._ensuredPaths[subKey]) continue;
+
+        var res = await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/' + acc), {
           method: 'PUT',
           headers: { 'Authorization': 'OAuth ' + token }
-        }).catch(function() {});
+        }).catch(function() { return null; });
+
+        if (res && (res.ok || res.status === 409)) {
+          this._ensuredPaths[subKey] = true;
+        }
       }
+      this._ensuredPaths[cacheKey] = true;
     },
+
 
     wrapProxyUrl(hub, rawHref) {
       if (!hub || !hub.proxy) return rawHref;

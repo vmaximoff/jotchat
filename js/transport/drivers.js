@@ -33,7 +33,7 @@
       return proxy + '/?url=' + encodeURIComponent(rawHref);
     },
 
-    async uploadEnvelope(hub, filename, envelopeObj) {
+     async uploadEnvelope(hub, filename, envelopeObj) {
       var targetDir = (hub.inboxPath || 'inbox').replace(/^\/+|\/+$/g, '');
       await this.ensurePath(hub.token, targetDir);
       var path = 'app:/' + targetDir + '/' + filename;
@@ -44,14 +44,20 @@
       if (!res.ok) throw new Error('YD upload link ' + res.status);
       var data = await res.json();
 
-      var uploadHref = this.wrapProxyUrl(hub, data.href);
-      var putRes = await fetch(uploadHref, {
+      var uploadUrl = data.href;
+      if (hub.proxy) {
+        var proxy = hub.proxy.replace(/\/+$/, '');
+        uploadUrl = proxy + '/?url=' + encodeURIComponent(uploadUrl);
+      }
+
+      var putRes = await fetch(uploadUrl, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(envelopeObj)
       });
       if (!putRes.ok) throw new Error('YD put ' + putRes.status);
     },
+
 
     async listInbox(myHub) {
       await this.ensurePath(myHub.token, 'inbox');
@@ -115,7 +121,10 @@
     },
 
     async registerUserRecord(myHub, nickname, recordObj) {
-      await this.ensurePath(myHub.token, 'users');
+      await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/users'), {
+        method: 'PUT',
+        headers: { 'Authorization': 'OAuth ' + myHub.token }
+      }).catch(function() {});
 
       var path = 'app:/users/' + nickname + '.json';
       var res = await fetch(YD_API_HOST + '/resources/upload?path=' + encodeURIComponent(path) + '&overwrite=false', {
@@ -125,14 +134,20 @@
       if (!res.ok) throw new Error('YD register ' + res.status);
       var data = await res.json();
 
-      var uploadHref = this.wrapProxyUrl(myHub, data.href);
-      var putRes = await fetch(uploadHref, {
+      var regUrl = data.href;
+      if (myHub.proxy) {
+        var proxy = myHub.proxy.replace(/\/+$/, '');
+        regUrl = proxy + '/?url=' + encodeURIComponent(regUrl);
+      }
+
+      var putRes = await fetch(regUrl, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(recordObj)
       });
       if (!putRes.ok) throw new Error('YD register put ' + putRes.status);
     },
+
 
     async listHubUsers(myHub) {
       var res = await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/users') + '&limit=200', {

@@ -309,10 +309,69 @@ return;
 if (msg.id && await DB.getMessageById(msg.id)) {
 return;
 }
-var dialogId = msg.isSelfCopy ? msg.to : msg.from;
-msg.chatId = dialogId;
-msg.verified = unsealed.verified;
-msg.status = 'received';
+                var msg = unsealed.message;
+                var dialogId = msg.isSelfCopy ? msg.to : msg.from;
+
+                // 1. Проверяем, не наше ли это собственное сообщение (с другого нашего облака или устройства)
+                var isFromMe = (msg.from === myProfile.addr) ||
+                               (unsealed.senderSignPub && unsealed.senderSignPub === myProfile.signPubKey);
+
+                if (isFromMe) {
+                  if (msg.isSelfCopy && msg.to !== myProfile.addr) {
+                    var targetCnt = contactsList.find(function(c) { return c.addr === msg.to; });
+                    dialogId = targetCnt ? targetCnt.addr : msg.to;
+                  } else {
+                    dialogId = myProfile.addr; // Всегда направляем в единое "Избранное"
+                  }
+                } else {
+                  // 2. Ищем отправителя в контактах по адресу ИЛИ по публичному ключу подписи (даже если он сменил облако или ник)
+                  var matchedContact = contactsList.find(function(c) {
+                    return c.addr === msg.from ||
+                           (unsealed.senderSignPub && c.signPubKey === unsealed.senderSignPub);
+                  });
+
+                  if (matchedContact) {
+                    dialogId = matchedContact.addr; // Направляем в первую запомненную ветку!
+                  } else {
+                    // 3. Если отправителя ещё нет в локальных контактах — подтягиваем из users/ текущего хаба
+                    var senderNick = msg.from.split('@')[0];
+                    if (driver.checkUserRecord) {
+                      var hubUser = await driver.checkUserRecord(currentHub, senderNick).catch(function() { return null; });
+                      if (hubUser && hubUser.encPubKey) {
+                        // Проверяем ещё раз по encPubKey из реестра хаба (вдруг в локальном контакте не было signPubKey)
+                        var matchedByEnc = contactsList.find(function(c) {
+                          return c.encPubKey === hubUser.encPubKey;
+                        });
+
+                        if (matchedByEnc) {
+                          dialogId = matchedByEnc.addr;
+                        } else {
+                          var autoContactHub = Object.assign({}, currentHub, {
+                            inboxPath: 'inbox/ch_' + senderNick
+                          });
+                          var autoContact = {
+                            addr: hubUser.addr || msg.from,
+                            name: hubUser.name || msg.fromName || senderNick,
+                            encPubKey: hubUser.encPubKey,
+                            signPubKey: hubUser.signPubKey || unsealed.senderSignPub || null,
+                            hub: autoContactHub,
+                            hubs: [autoContactHub],
+                            addedAt: Date.now()
+                          };
+                          await DB.saveContact(autoContact);
+                          contactsList.push(autoContact);
+                          contactsMap[autoContact.addr] = autoContact;
+                          dialogId = autoContact.addr;
+                        }
+                      }
+                    }
+                  }
+                }
+
+                msg.chatId = dialogId;
+                msg.verified = unsealed.verified;
+                msg.status = 'received';
+
 // Автоподтягивание профиля неизвестного отправителя из users/ текущего хаба
 if (!msg.isSelfCopy && msg.from !== myProfile.addr && !contactsMap[msg.from]) {
 var senderNick = msg.from.split('@')[0];

@@ -955,7 +955,7 @@ alert(e.message || 'Не удалось прочитать визитку');
 // 7. Запуск цикла фоновой синхронизации
   function startSyncLoop() {
     window.JotChat.Sync.startPolling(async function(event, data) {
-      if (event === 'message_sent' || event === 'message_delivered' || event === 'message_error') {
+      if (event === 'message_sent' || event === 'message_delivered' || event === 'message_error' || event === 'messages_read') {
         await renderMessages(currentChatId);
         await renderChatList(document.getElementById('chatSearchInput').value);
       } else if (event === 'inbox_updated') {
@@ -969,6 +969,7 @@ alert(e.message || 'Не удалось прочитать визитку');
     });
     setStatus('Онлайн • E2EE активно');
   }
+
 
 // 8. Привязка событий DOM при загрузке
 document.addEventListener('DOMContentLoaded', async function() {

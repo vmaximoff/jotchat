@@ -387,29 +387,7 @@ return;
                 msg.verified = unsealed.verified;
                 msg.status = 'received';
 
-// Автоподтягивание профиля неизвестного отправителя из users/ текущего хаба
-if (!msg.isSelfCopy && msg.from !== myProfile.addr && !contactsMap[msg.from]) {
-var senderNick = msg.from.split('@')[0];
-if (driver.checkUserRecord) {
-var hubUser = await driver.checkUserRecord(currentHub, senderNick).catch(function() { return null; });
-if (hubUser && hubUser.encPubKey) {
-var autoContactHub = Object.assign({}, currentHub, {
-inboxPath: 'inbox/ch_' + senderNick
-});
-var autoContact = {
-addr: hubUser.addr || msg.from,
-name: hubUser.name || msg.fromName || senderNick,
-encPubKey: hubUser.encPubKey,
-signPubKey: hubUser.signPubKey || unsealed.senderSignPub || null,
-hub: autoContactHub,
-hubs: [autoContactHub],
-addedAt: Date.now()
-};
-await DB.saveContact(autoContact);
-contactsMap[msg.from] = autoContact;
-}
-}
-}
+
 if (Array.isArray(msg.attachments)) {
 for (var a = 0; a < msg.attachments.length; a++) {
 var att = msg.attachments[a];

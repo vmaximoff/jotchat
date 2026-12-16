@@ -13,7 +13,7 @@
   // =========================================================================
   var YandexDriver = {
 
-        async ensurePath(token, folderPath) {
+    async ensurePath(token, folderPath) {
       this._ensuredPaths = this._ensuredPaths || {};
       var clean = (folderPath || 'inbox').replace(/^\/+|\/+$/g, '');
       var cacheKey = token.slice(-8) + ':' + clean;
@@ -27,17 +27,28 @@
         var subKey = token.slice(-8) + ':' + acc;
         if (this._ensuredPaths[subKey]) continue;
 
-        var res = await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/' + acc), {
+        var fullPath = encodeURIComponent('app:/' + acc);
+        var checkRes = await fetch(YD_API_HOST + '/resources?path=' + fullPath + '&limit=0', {
+          headers: { 'Authorization': 'OAuth ' + token }
+        }).catch(function() { return null; });
+
+        if (checkRes && checkRes.ok) {
+          this._ensuredPaths[subKey] = true;
+          continue;
+        }
+
+        var putRes = await fetch(YD_API_HOST + '/resources?path=' + fullPath, {
           method: 'PUT',
           headers: { 'Authorization': 'OAuth ' + token }
         }).catch(function() { return null; });
 
-        if (res && (res.ok || res.status === 409)) {
+        if (putRes && (putRes.ok || putRes.status === 409)) {
           this._ensuredPaths[subKey] = true;
         }
       }
       this._ensuredPaths[cacheKey] = true;
     },
+
 
 
     wrapProxyUrl(hub, rawHref) {

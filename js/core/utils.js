@@ -154,3 +154,35 @@ async function copyImageToClipboard(imgSrc) {
     return false;
   }
 }
+
+
+
+// Сжатие любого фото в квадратный аватар 128x128 WebP (center-crop)
+function compressAvatarToWebP(file, size) {
+  size = size || 128;
+  return new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      var img = new Image();
+      img.onload = function() {
+        var canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        var ctx = canvas.getContext('2d');
+
+        // Вырезаем квадрат по центру (cover)
+        var minSide = Math.min(img.width, img.height);
+        var sx = Math.floor((img.width - minSide) / 2);
+        var sy = Math.floor((img.height - minSide) / 2);
+
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        var dataUrl = canvas.toDataURL('image/webp', 0.8);
+        resolve(dataUrl);
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}

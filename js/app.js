@@ -163,6 +163,58 @@
     }
   }
 
+
+    // Сжатие фото-обоев до ширины 1080px WebP
+  function compressWallpaperToWebP(file) {
+    return new Promise(function(resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        var img = new Image();
+        img.onload = function() {
+          var maxW = 1080;
+          var scale = img.width > maxW ? (maxW / img.width) : 1;
+          var w = Math.round(img.width * scale);
+          var h = Math.round(img.height * scale);
+
+          var canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/webp', 0.78));
+        };
+        img.onerror = reject;
+        img.src = e.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function applySavedWallpaper() {
+    var box = document.getElementById('messagesContainer');
+    if (!box) return;
+
+    var wpMode = localStorage.getItem('jotchat_wallpaper') || 'none';
+    box.classList.remove('wp-ocean', 'wp-emerald', 'wp-sunset', 'wp-sand', 'has-wallpaper');
+    box.style.backgroundImage = '';
+
+    if (wpMode === 'custom') {
+      var mediaRec = await window.JotChat.DB.getMedia('chat_wallpaper_custom');
+      if (mediaRec && mediaRec.dataUrl) {
+        box.style.backgroundImage = 'url("' + mediaRec.dataUrl + '")';
+        box.classList.add('has-wallpaper');
+      }
+    } else if (wpMode !== 'none') {
+      box.classList.add(wpMode, 'has-wallpaper');
+    }
+
+    document.querySelectorAll('.wp-swatch').forEach(function(sw) {
+      sw.classList.toggle('active', sw.getAttribute('data-wp') === wpMode);
+    });
+  }
+
+  
+
   // Прямая запись обновлённого контакта (алиас / аватар) в IndexedDB
   function saveContactDirect(contactObj) {
     return new Promise(function(resolve) {

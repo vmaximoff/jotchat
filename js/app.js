@@ -1194,6 +1194,46 @@ requestAnimationFrame(scanTick);
 // 8. Привязка событий DOM при загрузке
 document.addEventListener('DOMContentLoaded', async function() {
 await window.JotChat.DB.initDB();
+
+
+    await applySavedWallpaper();
+
+    document.querySelectorAll('.wp-swatch').forEach(function(sw) {
+      sw.onclick = async function() {
+        var mode = sw.getAttribute('data-wp');
+        localStorage.setItem('jotchat_wallpaper', mode);
+        await applySavedWallpaper();
+      };
+    });
+
+    var pickWpBtn = document.getElementById('pickWallpaperBtn');
+    if (pickWpBtn) {
+      pickWpBtn.onclick = function() {
+        document.getElementById('wallpaperFileInput').click();
+      };
+    }
+
+    var wpFileInput = document.getElementById('wallpaperFileInput');
+    if (wpFileInput) {
+      wpFileInput.onchange = async function(e) {
+        var file = e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        setStatus('Обработка обоев...');
+        var dataUrl = await compressWallpaperToWebP(file);
+        await window.JotChat.DB.saveMedia({
+          hash: 'chat_wallpaper_custom',
+          mimeType: 'image/webp',
+          name: 'wallpaper.webp',
+          dataUrl: dataUrl
+        });
+        localStorage.setItem('jotchat_wallpaper', 'custom');
+        await applySavedWallpaper();
+        setStatus('Обои чата установлены');
+      };
+    }
+
+  
 // Клик по шапке чата открывает карточку контакта
 var headerInfoEl = document.querySelector('.chat-header-info');
 if (headerInfoEl) headerInfoEl.onclick = openContactCardModal;

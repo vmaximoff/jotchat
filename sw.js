@@ -17,18 +17,20 @@ var STATIC_ASSETS = [
   './js/app.js'
 ];
 
-self.addEventListener('install', function(event) {
-  event.waitUntil(
+self.addEventListener('install', function(e) {
+  e.waitUntil(
     caches.open(CACHE_NAME).then(function(cache) {
-      // cache: 'reload' заставляет браузер качать свежие файлы с GitHub Pages, минуя HTTP-кэш
       return Promise.all(
-        STATIC_ASSETS.map(function(url) {
-          return cache.add(new Request(url, { cache: 'reload' }));
+        ASSETS.map(function(url) {
+          return fetch(new Request(url, { cache: 'reload' })).then(function(res) {
+            if (res.ok) return cache.put(url, res);
+          });
         })
       );
     })
   );
 });
+
 
 self.addEventListener('activate', function(event) {
   event.waitUntil(

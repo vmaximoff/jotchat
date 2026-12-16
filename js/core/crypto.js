@@ -189,11 +189,13 @@
         );
       }
 
-      return {
-        message: msg,
-        verified: verified,
-        senderSignPub: bundle.senderSignPub
-      };
+return {
+  message: inner.msg,
+  verified: verified,
+  senderSignPub: inner.senderSignPub || null
+};
+
+
     } catch (e) {
       // Конверт адресован не нам или повреждён
       return null;

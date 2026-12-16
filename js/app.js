@@ -263,7 +263,7 @@
       if (!map[profile.addr]) {
         map[profile.addr] = {
           chatId: profile.addr,
-          title: 'Избранное (Saved Messages)',
+          title: 'Избранное',
           lastMessage: 'Личное облачное хранилище',
           lastAt: profile.createdAt || 0,
           unreadCount: 0,
@@ -273,6 +273,7 @@
         map[profile.addr].avatarUrl = profile.avatarUrl || '';
       }
     }
+
 
     var items = Object.values(map).sort(function(a, b) {
       return (b.lastAt || 0) - (a.lastAt || 0);

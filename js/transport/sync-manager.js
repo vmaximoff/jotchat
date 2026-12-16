@@ -500,6 +500,41 @@ pollTimer = null;
     }
   }
 
+
+  async function broadcastAvatarUpdate(avatarDataUrl) {
+    var DB = window.JotChat.DB;
+    var Protocol = window.JotChat.Protocol;
+    var myProfile = await DB.getProfile();
+    if (!myProfile) return;
+
+    var contacts = await DB.getAllContacts();
+    var mySelfTarget = {
+      addr: myProfile.addr,
+      name: myProfile.name,
+      encPubKey: myProfile.encPubKey,
+      hub: Object.assign({}, myProfile.myHub, { inboxPath: 'inbox/self' }),
+      hubs: [myProfile.myHub].concat(myProfile.extraHubs || []).filter(Boolean).map(function(h) {
+        return Object.assign({}, h, { inboxPath: 'inbox/self' });
+      })
+    };
+
+    var targets = contacts.concat([mySelfTarget]);
+    for (var i = 0; i < targets.length; i++) {
+      try {
+        var prepared = await Protocol.prepareOutgoingPackets(myProfile, targets[i], {
+          type: 'avatar_update',
+          text: avatarDataUrl || ''
+        });
+        await Promise.all(prepared.uploadTasks.map(function(task) {
+          var driver = getDriver(task.targetHub.provider);
+          return driver.uploadEnvelope(task.targetHub, task.filename, task.envelope).catch(function() {});
+        }));
+      } catch (e) {}
+    }
+  }
+
+
+
   
 async function setActiveChat(chatId) {
 activeChatId = chatId;
@@ -519,6 +554,7 @@ retryMessage: retryMessage,
 pollInbox: pollInbox,
 startPolling: startPolling,
 stopPolling: stopPolling,
+broadcastAvatarUpdate: broadcastAvatarUpdate,  
 setActiveChat: setActiveChat
 };
 })();

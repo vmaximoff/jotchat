@@ -639,6 +639,14 @@ body:not(.dark) .date-divider {
   flex-shrink: 0;
 }
 
+
+#myQrContainer svg, #ccQrContainer svg {
+  width: 180px;
+  height: 180px;
+  display: block;
+}
+
+
 .pinned-bar-segment.active {
   background: var(--accent);
 }

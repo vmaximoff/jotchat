@@ -114,22 +114,36 @@
     return profile;
   }
 
-  // 2. Генерация компактной публичной визитки (v3 Multi-Hub)
-  function buildContactCard(profile, customChannelPath) {
-    var channel = customChannelPath || generateChannelPath();
-    var allMyHubs = [profile.publicHub || profile.myHub].concat(profile.extraHubs || []).filter(Boolean);
-    var encodedHubs = allMyHubs.map(function(h) { return encodeHubToArray(h, channel); });
+  // 2. Генерация компактной публичной визитки (работает и для своего профиля, и для пересылки чужого контакта)
+  function buildContactCard(profileOrContact, customChannelPath) {
+    var encodedHubs = [];
+
+    // Если передан чужой контакт с уже настроенными хабами — сохраняем их оригинальные пути
+    if (Array.isArray(profileOrContact.hubs) && profileOrContact.hubs.length > 0 && !profileOrContact.myHub) {
+      encodedHubs = profileOrContact.hubs.map(function(h) {
+        return encodeHubToArray(h, customChannelPath || h.inboxPath || 'inbox');
+      });
+    } else {
+      var channel = customChannelPath || generateChannelPath();
+      var allMyHubs = [profileOrContact.publicHub || profileOrContact.myHub]
+        .concat(profileOrContact.extraHubs || [])
+        .filter(Boolean);
+      encodedHubs = allMyHubs.map(function(h) {
+        return encodeHubToArray(h, channel);
+      });
+    }
 
     var cardObj = {
       v: 3,
-      a: profile.addr,
-      n: profile.name,
-      e: stripSpkiPrefix(profile.encPubKey),
-      s: stripSpkiPrefix(profile.signPubKey),
+      a: profileOrContact.addr,
+      n: profileOrContact.name,
+      e: stripSpkiPrefix(profileOrContact.encPubKey),
+      s: stripSpkiPrefix(profileOrContact.signPubKey),
       hs: encodedHubs
     };
     return CARD_PREFIX + utf8ToB64(JSON.stringify(cardObj));
   }
+
 
   // 3. Парсинг входящей визитки (поддерживает v3 Multi-Hub, v2 и v1)
   function parseContactCard(rawString) {

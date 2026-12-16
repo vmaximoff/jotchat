@@ -410,7 +410,51 @@
 </div>
 
 
-  
+  <!-- МОДАЛКА 6: КАРТОЧКА КОНТАКТА (ПЕРЕИМЕНОВАНИЕ, ХАБЫ, ПОДЕЛИТЬСЯ QR) -->
+<div class="modal-backdrop" id="contactCardModal" style="z-index:140;">
+  <div class="modal-card">
+    <div class="modal-header">
+      <div class="modal-title">Карточка контакта</div>
+      <button type="button" class="icon-btn" id="closeContactCardBtn" title="Закрыть" style="padding:4px; margin-right:-4px;">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div>
+      <label class="field-label">Отображаемое имя (локально у вас)</label>
+      <div style="display:flex; gap:8px;">
+        <input type="text" class="text-input" id="contactAliasInput" placeholder="Удобный ник собеседника" style="flex:1;">
+        <button type="button" class="btn-primary" id="saveContactAliasBtn" style="padding:8px 14px;">Сохранить</button>
+      </div>
+    </div>
+
+    <div class="contact-info-box">
+      <div class="contact-info-row">
+        <span class="contact-info-label">Адрес (ID):</span>
+        <span class="contact-info-val" id="ccAddrVal"></span>
+      </div>
+      <div class="contact-info-row">
+        <span class="contact-info-label">Облака (Multi-Hub):</span>
+        <span class="contact-info-val" id="ccHubsVal"></span>
+      </div>
+      <div class="contact-info-row">
+        <span class="contact-info-label">Отпечаток ключа:</span>
+        <span class="contact-info-val" id="ccFingerprintVal"></span>
+      </div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; align-items:center; gap:8px; margin-top:4px;">
+      <div style="font-size:12px; color:var(--text-muted);">Поделиться контактом (QR-визитка)</div>
+      <div id="ccQrContainer" style="background:#fff; padding:10px; border-radius:12px; display:flex; align-items:center; justify-content:center; min-height:140px;"></div>
+    </div>
+
+    <div style="display:flex; gap:8px;">
+      <button type="button" class="btn-secondary" id="copyContactShareBtn" style="flex:1;">Скопировать визитку</button>
+      <button type="button" class="btn-primary" id="insertContactToChatBtn" style="flex:1;">Вставить в чат</button>
+    </div>
+  </div>
+</div>
+
   
 <script src="js/lib/qrcode.js"></script>
 <script src="js/core/utils.js"></script>

@@ -358,8 +358,9 @@ return users.filter(Boolean);
 // =========================================================================
 var GitHubDriver = {
 async uploadEnvelope(hub, filename, envelopeObj) {
-var targetDir = (hub.inboxPath || 'inbox').replace(/^/+|/+$/g, '');
+var targetDir = (hub.inboxPath || 'inbox').replace(/^\/+|\/+$/g, '');
 var url = GH_API_HOST + '/repos/' + hub.owner + '/' + hub.repo + '/contents/' + targetDir + '/' + filename;
+
 var contentB64 = btoa(unescape(encodeURIComponent(JSON.stringify(envelopeObj))));
 var res = await fetch(url, {
 method: 'PUT',
@@ -375,6 +376,7 @@ content: contentB64
 });
 if (!res.ok) throw new Error('GH upload ' + res.status);
 },
+  
 async listInbox(myHub) {
 var url = GH_API_HOST + '/repos/' + myHub.owner + '/' + myHub.repo + '/git/trees/main?recursive=1';
 var headers = {
@@ -386,7 +388,7 @@ var res = await fetch(url, { headers: headers, cache: 'no-store' });
 if (res.status === 304) return { notModified: true, files: [] };
 if (res.status === 404) return { files: [] };
 if (!res.ok) throw new Error('GH list ' + res.status);
-myHub.lastEtag = res.headers.get('ETag');
+myHub._lastEtag = res.headers.get('ETag');
 var data = await res.json();
 var tree = (data && data.tree) || [];
 return {
@@ -398,7 +400,7 @@ f.path.endsWith('.json');
 })
 .map(function(f) {
 var name = f.path.split('/').pop();
-var ts = Number(name.split('')[0]) || Date.now();
+var ts = Number(name.split('_')[0]) || Date.now();
 return {
 fileId: f.path,
 path: f.path,
@@ -408,6 +410,8 @@ createdAt: ts
 })
 };
 },
+
+  
 async downloadEnvelope(myHub, fileInfo) {
 var url = GH_API_HOST + '/repos/' + myHub.owner + '/' + myHub.repo + '/contents/' + fileInfo.path;
 var res = await fetch(url, {

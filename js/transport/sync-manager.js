@@ -295,10 +295,15 @@
           }
         });
 
-        if (receivedAny && onUpdateCallback) {
+            if (receivedAny && onUpdateCallback) {
           onUpdateCallback('inbox_updated', { hasNewIncoming: receivedIncoming });
         }
+        // Если чат с собеседником сейчас открыт на экране — сразу отправляем ему квитанцию о прочтении
+        if (activeChatId && !document.hidden) {
+          await markChatMessagesAsRead(activeChatId);
+        }
       }
+
 
       var lastCleanup = Number(localStorage.getItem('jotchat_last_ttl_cleanup') || '0');
       if (expiredFiles.length > 0 && (now - lastCleanup > CLEANUP_INTERVAL_MS)) {
@@ -379,7 +384,30 @@
   }
 
 
-  
+  async function markChatMessagesAsRead(chatId) {
+    if (!chatId) return;
+    var DB = window.JotChat.DB;
+    var myProfile = await DB.getProfile();
+    if (!myProfile || chatId === myProfile.addr) return;
+
+    var msgs = await DB.getMessagesByChat(chatId);
+    var toAckIds = [];
+
+    for (var i = 0; i < msgs.length; i++) {
+      var m = msgs[i];
+      var isIncoming = m.from === chatId && !m.isSelfCopy;
+      if (isIncoming && !m.readAckSent) {
+        m.readAckSent = true;
+        await DB.saveMessage(m);
+        toAckIds.push(m.id);
+      }
+    }
+
+    if (toAckIds.length > 0) {
+      await sendReadReceipt(chatId, toAckIds);
+    }
+  }
+
   async function setActiveChat(chatId) {
     activeChatId = chatId;
     if (!chatId) return;
@@ -390,7 +418,9 @@
       await window.JotChat.DB.saveChat(current);
       if (onUpdateCallback) onUpdateCallback('unread_cleared', chatId);
     }
+    await markChatMessagesAsRead(chatId);
   }
+
 
   window.JotChat.Sync = {
     sendMessage: sendMessage,

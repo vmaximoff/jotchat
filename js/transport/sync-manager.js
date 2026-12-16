@@ -281,13 +281,14 @@
          
 
 
-                // Обработка служебной квитанции о прочтении (двойная галочка)
+                              // Обработка служебной квитанции о прочтении (двойная галочка)
                 if (msg.type === 'read_receipt' && Array.isArray(msg.msgIds)) {
                   if (!msg.isSelfCopy) {
-                    // Находим основной chatId собеседника по адресу ИЛИ по публичному ключу подписи
+                    var receiptSenderNick = (msg.from || '').split('@')[0];
                     var senderContact = contactsList.find(function(c) {
                       return c.addr === msg.from ||
-                             (unsealed.senderSignPub && c.signPubKey === unsealed.senderSignPub);
+                             (unsealed.senderSignPub && c.signPubKey === unsealed.senderSignPub) ||
+                             (receiptSenderNick && c.addr.split('@')[0] === receiptSenderNick);
                     });
                     var targetDialogId = senderContact ? senderContact.addr : msg.from;
 
@@ -317,6 +318,7 @@
                   }
                   return;
                 }
+
 
                           // Обработка обновления аватара собеседника (или своего с другого устройства)
                 if (msg.type === 'avatar_update') {

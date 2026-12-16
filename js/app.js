@@ -711,12 +711,18 @@
       var textEl = document.getElementById('extraHubStatusText');
       var clearBtn = document.getElementById('clearExtraHubBtn');
       if (!textEl || !clearBtn) return;
+
+      var mainName = (profile && profile.myHub && profile.myHub.provider)
+        ? profile.myHub.provider.toUpperCase()
+        : 'НЕ ЗАДАН';
       var extra = (profile && Array.isArray(profile.extraHubs)) ? profile.extraHubs : [];
+
       if (extra.length > 0) {
-        textEl.textContent = 'Резервный хаб: ' + extra.map(function(h) { return h.provider; }).join(', ');
+        var extraNames = extra.map(function(h) { return h.provider.toUpperCase(); }).join(', ');
+        textEl.textContent = 'Основной: ' + mainName + ' • Резерв: ' + extraNames;
         clearBtn.style.display = 'inline-flex';
       } else {
-        textEl.textContent = 'Резервный хаб: не подключён';
+        textEl.textContent = 'Основной: ' + mainName + ' • Резерв: нет';
         clearBtn.style.display = 'none';
       }
     }

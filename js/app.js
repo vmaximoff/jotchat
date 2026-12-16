@@ -539,8 +539,10 @@
           outSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>';
         } else if (m.status === 'error') {
           outSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ff6b6b" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+        } else if (m.status === 'read') {
+          outSvg = '<svg width="16" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Прочитано"><polyline points="18 6 7 17 2 12"/><polyline points="22 10 13.5 18.5 11 16"/></svg>';
         } else {
-          outSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+          outSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Отправлено"><polyline points="20 6 9 17 4 12"/></svg>';
         }
         timeSpan.innerHTML = timeStr + ' ' + outSvg;
       } else if (m.verified) {
@@ -550,6 +552,7 @@
         timeSpan.textContent = timeStr;
       }
       footer.appendChild(timeSpan);
+
 
 
       // Кнопка повторной отправки остаётся только при ошибке доставки

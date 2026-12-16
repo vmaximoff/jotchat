@@ -33,7 +33,7 @@
       return proxy + '/?url=' + encodeURIComponent(rawHref);
     },
 
-     async uploadEnvelope(hub, filename, envelopeObj) {
+    async uploadEnvelope(hub, filename, envelopeObj) {
       var targetDir = (hub.inboxPath || 'inbox').replace(/^\/+|\/+$/g, '');
       await this.ensurePath(hub.token, targetDir);
       var path = 'app:/' + targetDir + '/' + filename;
@@ -44,19 +44,14 @@
       if (!res.ok) throw new Error('YD upload link ' + res.status);
       var data = await res.json();
 
-      var uploadUrl = data.href;
-      if (hub.proxy) {
-        var proxy = hub.proxy.replace(/\/+$/, '');
-        uploadUrl = proxy + '/?url=' + encodeURIComponent(uploadUrl);
-      }
-
-      var putRes = await fetch(uploadUrl, {
+      var putRes = await fetch(data.href, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(envelopeObj)
       });
       if (!putRes.ok) throw new Error('YD put ' + putRes.status);
     },
+
 
 
     async listInbox(myHub) {
@@ -152,19 +147,14 @@
       if (!res.ok) throw new Error('YD register ' + res.status);
       var data = await res.json();
 
-      var regUrl = data.href;
-      if (myHub.proxy) {
-        var proxy = myHub.proxy.replace(/\/+$/, '');
-        regUrl = proxy + '/?url=' + encodeURIComponent(regUrl);
-      }
-
-      var putRes = await fetch(regUrl, {
+      var putRes = await fetch(data.href, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(recordObj)
       });
       if (!putRes.ok) throw new Error('YD register put ' + putRes.status);
     },
+
 
 
     async listHubUsers(myHub) {

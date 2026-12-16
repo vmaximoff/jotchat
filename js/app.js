@@ -1150,6 +1150,8 @@ if (!profile) return alert('Сначала сохраните профиль');
 var dataUrl = await compressAvatarToWebP(file, 128);
 profile.avatarUrl = dataUrl;
 await window.JotChat.DB.saveProfile(profile);
+  window.JotChat.Sync.broadcastAvatarUpdate(dataUrl);
+
 setAvatarContent(document.getElementById('myAvatarPreview'), profile.name, dataUrl);
 document.getElementById('clearMyAvatarBtn').style.display = 'inline-flex';
 if (currentChatId === profile.addr) {

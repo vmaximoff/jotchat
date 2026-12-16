@@ -69,9 +69,48 @@
   function getAllContacts() {
     return dbOp('contacts', 'readonly', function(s) { return s.getAll(); }).then(function(r) { return r || []; });
   }
-  function saveContact(contact) {
+
+    async function saveContact(contact) {
+    var existingList = await getAllContacts();
+    // Ищем, нет ли уже этого человека по его неизменному публичному ключу encPubKey или signPubKey
+    var samePerson = existingList.find(function(c) {
+      return (c.encPubKey && contact.encPubKey && c.encPubKey === contact.encPubKey) ||
+             (c.signPubKey && contact.signPubKey && c.signPubKey === contact.signPubKey);
+    });
+
+    if (samePerson) {
+      // Объединяем все облачные хабы собеседника без дублей
+      var oldHubs = (Array.isArray(samePerson.hubs) && samePerson.hubs.length > 0)
+        ? samePerson.hubs
+        : [samePerson.hub];
+      var newHubs = (Array.isArray(contact.hubs) && contact.hubs.length > 0)
+        ? contact.hubs
+        : [contact.hub];
+      var mergedHubs = oldHubs.slice();
+
+      newHubs.forEach(function(nh) {
+        if (!nh || !nh.provider) return;
+        var exists = mergedHubs.some(function(oh) {
+          return oh.provider === nh.provider && oh.inboxPath === nh.inboxPath;
+        });
+        if (!exists) mergedHubs.push(nh);
+      });
+
+      // Оставляем ПЕРВЫЙ запомненный адрес (samePerson.addr) и имя, чтобы переписка не раздваивалась
+      samePerson.hub = newHubs[0] || samePerson.hub;
+      samePerson.hubs = mergedHubs;
+      if (contact.signPubKey && !samePerson.signPubKey) {
+        samePerson.signPubKey = contact.signPubKey;
+      }
+      if (contact.encPubKey && !samePerson.encPubKey) {
+        samePerson.encPubKey = contact.encPubKey;
+      }
+      return dbOp('contacts', 'readwrite', function(s) { return s.put(samePerson); });
+    }
+
     return dbOp('contacts', 'readwrite', function(s) { return s.put(contact); });
   }
+
 
   // --- Чаты и сообщения ---
   function getAllChats() {

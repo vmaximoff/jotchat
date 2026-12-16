@@ -1,9 +1,10 @@
-// js/core/protocol.js — Протокол визиток, сообщений и конвертов JotChat
+// js/core/protocol.js — Протокол визиток (v3 Multi-Hub), сообщений и конвертов JotChat
 (function() {
   window.JotChat = window.JotChat || {};
 
   var CARD_PREFIX = 'JOTCHAT_CARD:';
   var TRANSFER_PREFIX = 'JOTCHAT_SECRET:';
+  var P256_SPKI_PREFIX = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE';
 
   function utf8ToB64(str) {
     var bytes = new TextEncoder().encode(str);
@@ -17,6 +18,17 @@
     var bytes = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return new TextDecoder().decode(bytes);
+  }
+
+  function stripSpkiPrefix(b64) {
+    return (b64 && b64.indexOf(P256_SPKI_PREFIX) === 0)
+      ? b64.slice(P256_SPKI_PREFIX.length)
+      : b64;
+  }
+
+  function restoreSpkiPrefix(shortB64) {
+    if (!shortB64) return null;
+    return shortB64.length === 88 ? (P256_SPKI_PREFIX + shortB64) : shortB64;
   }
 
   // Генерация уникального имени файла в облаке: <timestamp_ms>_<random_hex>.json
@@ -35,6 +47,47 @@
     return 'inbox/ch_' + hex;
   }
 
+  // Упаковка одного хаба в компактный массив для QR-визитки
+  function encodeHubToArray(srcHub, channel) {
+    var arr = [srcHub.provider, channel];
+    if (srcHub.provider === 'dropbox') {
+      if (srcHub.accessToken && !srcHub.refreshToken) {
+        arr.push('w', srcHub.accessToken); // Write-Only токен
+      } else {
+        arr.push('r', srcHub.appKey, srcHub.refreshToken); // PKCE Refresh
+      }
+    } else if (srcHub.provider === 'yandex') {
+      arr.push(srcHub.token, srcHub.proxy || '');
+    } else if (srcHub.provider === 'github') {
+      arr.push(srcHub.owner, srcHub.repo, srcHub.token);
+    }
+    return arr;
+  }
+
+  // Распаковка компактного массива хаба обратно в объект конфигурации
+  function decodeArrayToHub(hArr) {
+    if (!Array.isArray(hArr) || !hArr[0]) return null;
+    var prov = hArr[0];
+    var hubObj = { provider: prov, inboxPath: hArr[1] || 'inbox' };
+
+    if (prov === 'dropbox') {
+      if (hArr[2] === 'w') {
+        hubObj.accessToken = hArr[3];
+      } else {
+        hubObj.appKey = hArr[3];
+        hubObj.refreshToken = hArr[4];
+      }
+    } else if (prov === 'yandex') {
+      hubObj.token = hArr[2];
+      if (hArr[3]) hubObj.proxy = hArr[3];
+    } else if (prov === 'github') {
+      hubObj.owner = hArr[2];
+      hubObj.repo = hArr[3];
+      hubObj.token = hArr[4];
+    }
+    return hubObj;
+  }
+
   // 1. Создание нового профиля пользователя с нуля
   async function createProfile(nickname, displayName, hubConfig) {
     var keys = await window.JotChat.Crypto.generateIdentityKeys();
@@ -51,8 +104,9 @@
       encPrivJwk: keys.encPrivJwk,
       signPubKey: keys.signPubB64,
       signPrivJwk: keys.signPrivJwk,
-      myHub: hubConfig,        // Полные права (чтение, запись, удаление старше 7 дней)
-      publicHub: hubConfig,    // Реквизиты для визитки (можно указать отдельный write-only токен)
+      myHub: hubConfig,        // Основной хаб (полные права)
+      publicHub: hubConfig,    // Публичные реквизиты основного хаба для визитки
+      extraHubs: [],           // Резервные входящие хабы (Multi-Hub)
       createdAt: Date.now()
     };
 
@@ -60,51 +114,24 @@
     return profile;
   }
 
-   // Стандартный заголовок SPKI для P-256 (36 символов Base64), который можно не дублировать в QR
-  var P256_SPKI_PREFIX = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE';
-
-  function stripSpkiPrefix(b64) {
-    return (b64 && b64.indexOf(P256_SPKI_PREFIX) === 0)
-      ? b64.slice(P256_SPKI_PREFIX.length)
-      : b64;
-  }
-
-  function restoreSpkiPrefix(shortB64) {
-    if (!shortB64) return null;
-    return shortB64.length === 88 ? (P256_SPKI_PREFIX + shortB64) : shortB64;
-  }
-
-  // 2. Генерация компактной публичной визитки (JOTCHAT_CARD:...) — ~350-450 байт, легко влезает в QR
+  // 2. Генерация компактной публичной визитки (v3 Multi-Hub)
   function buildContactCard(profile, customChannelPath) {
-    var srcHub = profile.publicHub || profile.myHub || {};
     var channel = customChannelPath || generateChannelPath();
-
-    // Упаковываем реквизиты облака в компактный массив: [provider, inboxPath, ...credentials]
-    var compactHub = [srcHub.provider, channel];
-    if (srcHub.provider === 'dropbox') {
-      if (srcHub.accessToken && !srcHub.refreshToken) {
-        compactHub.push('w', srcHub.accessToken); // Write-only токен
-      } else {
-        compactHub.push('r', srcHub.appKey, srcHub.refreshToken); // PKCE Refresh
-      }
-    } else if (srcHub.provider === 'yandex') {
-      compactHub.push(srcHub.token, srcHub.proxy || '');
-    } else if (srcHub.provider === 'github') {
-      compactHub.push(srcHub.owner, srcHub.repo, srcHub.token);
-    }
+    var allMyHubs = [profile.publicHub || profile.myHub].concat(profile.extraHubs || []).filter(Boolean);
+    var encodedHubs = allMyHubs.map(function(h) { return encodeHubToArray(h, channel); });
 
     var cardObj = {
-      v: 2,
+      v: 3,
       a: profile.addr,
       n: profile.name,
       e: stripSpkiPrefix(profile.encPubKey),
       s: stripSpkiPrefix(profile.signPubKey),
-      h: compactHub
+      hs: encodedHubs
     };
     return CARD_PREFIX + utf8ToB64(JSON.stringify(cardObj));
   }
 
-  // 3. Парсинг входящей визитки (поддерживает компактную v2 и старую v1)
+  // 3. Парсинг входящей визитки (поддерживает v3 Multi-Hub, v2 и v1)
   function parseContactCard(rawString) {
     var clean = (rawString || '').trim();
     if (clean.indexOf(CARD_PREFIX) !== 0) {
@@ -113,43 +140,41 @@
     var jsonStr = b64ToUtf8(clean.slice(CARD_PREFIX.length));
     var card = JSON.parse(jsonStr);
 
-    // Компактный формат v2
-    if (card.v === 2 && Array.isArray(card.h)) {
-      var hArr = card.h;
-      var prov = hArr[0];
-      var hubObj = { provider: prov, inboxPath: hArr[1] || 'inbox' };
-
-      if (prov === 'dropbox') {
-        if (hArr[2] === 'w') {
-          hubObj.accessToken = hArr[3];
-        } else {
-          hubObj.appKey = hArr[3];
-          hubObj.refreshToken = hArr[4];
-        }
-      } else if (prov === 'yandex') {
-        hubObj.token = hArr[2];
-        if (hArr[3]) hubObj.proxy = hArr[3];
-      } else if (prov === 'github') {
-        hubObj.owner = hArr[2];
-        hubObj.repo = hArr[3];
-        hubObj.token = hArr[4];
+    // Формат v3 (Multi-Hub)
+    if (card.v === 3 && Array.isArray(card.hs)) {
+      var hubsList = card.hs.map(decodeArrayToHub).filter(Boolean);
+      if (!card.a || !card.e || hubsList.length === 0) {
+        throw new Error('Визитка v3 повреждена');
       }
-
-      if (!card.a || !card.e || !prov) {
-        throw new Error('Визитка v2 повреждена');
-      }
-
       return {
         addr: card.a,
         name: card.n || card.a.split('@')[0],
         encPubKey: restoreSpkiPrefix(card.e),
         signPubKey: restoreSpkiPrefix(card.s),
-        hub: hubObj,
+        hub: hubsList[0],
+        hubs: hubsList,
         addedAt: Date.now()
       };
     }
 
-    // Обратная совместимость со старым форматом v1
+    // Формат v2 (одиночный компактный хаб)
+    if (card.v === 2 && Array.isArray(card.h)) {
+      var singleHub = decodeArrayToHub(card.h);
+      if (!card.a || !card.e || !singleHub) {
+        throw new Error('Визитка v2 повреждена');
+      }
+      return {
+        addr: card.a,
+        name: card.n || card.a.split('@')[0],
+        encPubKey: restoreSpkiPrefix(card.e),
+        signPubKey: restoreSpkiPrefix(card.s),
+        hub: singleHub,
+        hubs: [singleHub],
+        addedAt: Date.now()
+      };
+    }
+
+    // Формат v1 (устаревший полный JSON)
     if (!card.addr || !card.encPubKey || !card.hub || !card.hub.provider) {
       throw new Error('Визитка повреждена или не содержит реквизитов облака');
     }
@@ -159,19 +184,19 @@
       encPubKey: card.encPubKey,
       signPubKey: card.signPubKey || null,
       hub: card.hub,
+      hubs: [card.hub],
       addedAt: Date.now()
     };
   }
 
-
-  // 4. Компактный экспорт/импорт приватных ключей профиля (сжимает JWK в ~3 раза)
+  // 4. Компактный экспорт/импорт приватных ключей профиля (включая резервные хабы)
   function exportSecretIdentity(profile) {
     var compact = {
       v: 2,
       a: profile.addr,
       n: profile.name,
       ep: profile.encPubKey,
-      ed: profile.encPrivJwk.d, // Приватный скаляр d (43 символа)
+      ed: profile.encPrivJwk.d,
       ex: profile.encPrivJwk.x,
       ey: profile.encPrivJwk.y,
       sp: profile.signPubKey,
@@ -179,7 +204,8 @@
       sx: profile.signPrivJwk.x,
       sy: profile.signPrivJwk.y,
       mh: profile.myHub,
-      ph: profile.publicHub
+      ph: profile.publicHub,
+      eh: profile.extraHubs || []
     };
     return TRANSFER_PREFIX + utf8ToB64(JSON.stringify(compact));
   }
@@ -211,13 +237,14 @@
         },
         myHub: obj.mh,
         publicHub: obj.ph || obj.mh,
+        extraHubs: Array.isArray(obj.eh) ? obj.eh : [],
         createdAt: Date.now()
       };
     } else {
-      // Обратная совместимость со старым длинным форматом v1
       if (!obj.encPrivJwk || !obj.signPrivJwk || !obj.addr) {
         throw new Error('Секретный ключ повреждён или вставлен не полностью');
       }
+      obj.extraHubs = Array.isArray(obj.extraHubs) ? obj.extraHubs : [];
       profile = obj;
     }
 
@@ -225,17 +252,12 @@
     return profile;
   }
 
-
-
-
-  
-  // 5. Подготовка пакета для отправки (возвращает [задача_получателю, задача_себе])
+  // 5. Подготовка пакетов для отправки во ВСЕ хабы получателя + self-copy во все свои хабы
   async function prepareOutgoingPackets(myProfile, recipientContact, payloadData) {
     var Crypto = window.JotChat.Crypto;
     var msgId = 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
     var sentAt = Date.now();
 
-    // Базовое сообщение для собеседника
     var messageForRecipient = {
       id: msgId,
       from: myProfile.addr,
@@ -245,61 +267,63 @@
       text: payloadData.text || '',
       replyTo: payloadData.replyTo || null,
       msgIds: payloadData.msgIds || null,
-      attachments: payloadData.attachments || [], // [{ type, hash, name, dataBase64 }]
+      attachments: payloadData.attachments || [],
       sentAt: sentAt,
       isSelfCopy: false
     };
 
-
-    // Шифруем конверт публичным ключом получателя
     var recipientEnvelope = await Crypto.sealEnvelope(
       messageForRecipient,
       recipientContact,
       myProfile
     );
 
-    var tasks = [
-      {
-        targetHub: recipientContact.hub,
-        filename: generateEnvelopeFilename(),
-        envelope: recipientEnvelope
-      }
-    ];
+    var targetHubs = (Array.isArray(recipientContact.hubs) && recipientContact.hubs.length > 0)
+      ? recipientContact.hubs
+      : [recipientContact.hub];
 
-    // Дубликат для себя (self-copy), чтобы другие наши устройства увидели исходящее сообщение
-    // Не дублируем, если пишем в "Избранное" самому себе
+    var tasks = targetHubs.map(function(h) {
+      return {
+        targetHub: h,
+        filename: generateEnvelopeFilename(),
+        envelope: recipientEnvelope,
+        isSelfTask: false
+      };
+    });
+
     if (recipientContact.addr !== myProfile.addr && myProfile.myHub) {
       var messageSelfCopy = Object.assign({}, messageForRecipient, { isSelfCopy: true });
       var myAsRecipient = {
         addr: myProfile.addr,
         encPubKey: myProfile.encPubKey
       };
-      var selfEnvelope = await Crypto.sealEnvelope(
-        messageSelfCopy,
-        myAsRecipient,
-        myProfile
-      );
-      var selfHub = Object.assign({}, myProfile.myHub, { inboxPath: 'inbox/self' });
-      tasks.push({
-        targetHub: selfHub,
-        filename: generateEnvelopeFilename(),
-        envelope: selfEnvelope
-      });
-    }
-
-    return {
-      localMessage: Object.assign({}, messageForRecipient, { chatId: recipientContact.addr }),
-      uploadTasks: tasks
-    };
-  }
-
-  window.JotChat.Protocol = {
-    createProfile: createProfile,
-    buildContactCard: buildContactCard,
-    parseContactCard: parseContactCard,
-    exportSecretIdentity: exportSecretIdentity,
-    importSecretIdentity: importSecretIdentity,
-    prepareOutgoingPackets: prepareOutgoingPackets
-  };
+var selfEnvelope = await Crypto.sealEnvelope(
+messageSelfCopy,
+myAsRecipient,
+myProfile
+);
+var myAllHubs = [myProfile.myHub].concat(myProfile.extraHubs || []).filter(Boolean);
+myAllHubs.forEach(function(mh) {
+var selfHub = Object.assign({}, mh, { inboxPath: 'inbox/self' });
+tasks.push({
+targetHub: selfHub,
+filename: generateEnvelopeFilename(),
+envelope: selfEnvelope,
+isSelfTask: true
+});
+});
+}
+return {
+localMessage: Object.assign({}, messageForRecipient, { chatId: recipientContact.addr }),
+uploadTasks: tasks
+};
+}
+window.JotChat.Protocol = {
+createProfile: createProfile,
+buildContactCard: buildContactCard,
+parseContactCard: parseContactCard,
+exportSecretIdentity: exportSecretIdentity,
+importSecretIdentity: importSecretIdentity,
+prepareOutgoingPackets: prepareOutgoingPackets
+};
 })();
-

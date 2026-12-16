@@ -141,9 +141,23 @@
   function saveMessage(msg) {
     return dbOp('messages', 'readwrite', function(s) { return s.put(msg); });
   }
+ 
   function deleteMessage(msgId) {
     return dbOp('messages', 'readwrite', function(s) { return s.delete(msgId); });
   }
+
+  async function deleteChatAndHistory(chatId) {
+    var msgs = await getMessagesByChat(chatId);
+    for (var i = 0; i < msgs.length; i++) {
+      await deleteMessage(msgs[i].id);
+    }
+    await dbOp('chats', 'readwrite', function(s) { return s.delete(chatId); });
+    await dbOp('contacts', 'readwrite', function(s) { return s.delete(chatId); });
+  }
+
+  
+
+  
 
   // --- Медиа ---
   function getMedia(hash) {
@@ -175,11 +189,13 @@
     getMessageById: getMessageById,
     saveMessage: saveMessage,
     deleteMessage: deleteMessage,
+    deleteChatAndHistory: deleteChatAndHistory,
     getMedia: getMedia,
     saveMedia: saveMedia,
     isEnvelopeProcessed: isEnvelopeProcessed,
     markEnvelopeProcessed: markEnvelopeProcessed
   };
 })();
+
 
 

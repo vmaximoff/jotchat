@@ -650,3 +650,10 @@ body:not(.dark) .date-divider {
 .pinned-bar-segment.active {
   background: var(--accent);
 }
+
+
+#myQrContainer svg, #ccQrContainer svg {
+  width: 180px;
+  height: 180px;
+  display: block;
+}

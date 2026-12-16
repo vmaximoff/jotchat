@@ -1168,6 +1168,24 @@ await window.JotChat.DB.initDB();
       }
     };
 
+
+      var deleteChatBtn = document.getElementById('deleteChatBtn');
+    if (deleteChatBtn) {
+      deleteChatBtn.onclick = async function() {
+        if (!currentChatId) return;
+        var title = document.getElementById('headerTitle').textContent || currentChatId;
+        if (!confirm('Удалить диалог «' + title + '» (' + currentChatId + ') и его локальную историю?')) {
+          return;
+        }
+        var targetId = currentChatId;
+        await window.JotChat.DB.deleteChatAndHistory(targetId);
+        closeActiveChatUI();
+        setStatus('Диалог удалён');
+      };
+    }
+
+  
+
     // Перехват системного жеста «Назад» на смартфоне и кнопки «Назад» в браузере
     window.addEventListener('popstate', function() {
       // 1. Сначала закрываем открытые модальные окна или контекстное меню

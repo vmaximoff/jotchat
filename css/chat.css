@@ -657,3 +657,63 @@ body:not(.dark) .date-divider {
   height: 180px;
   display: block;
 }
+
+
+/* Обои для ленты сообщений */
+.messages-scroll {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  transition: background 0.2s ease;
+}
+
+/* Встроенные пресеты градиентов */
+.messages-scroll.wp-ocean {
+  background-image: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
+}
+.messages-scroll.wp-emerald {
+  background-image: linear-gradient(135deg, #09203f 0%, #134e5e 50%, #2b5876 100%);
+}
+.messages-scroll.wp-sunset {
+  background-image: linear-gradient(135deg, #2b102f 0%, #5c255c 50%, #8e4471 100%);
+}
+.messages-scroll.wp-sand {
+  background-image: linear-gradient(135deg, #e6dec8 0%, #d3c7a7 50%, #c4b592 100%);
+}
+
+/* Улучшенная читаемость текста поверх фото-обоев или градиентов */
+.messages-scroll.has-wallpaper .msg-row.in .msg-bubble {
+  background: rgba(24, 37, 51, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+body:not(.dark) .messages-scroll.has-wallpaper .msg-row.in .msg-bubble {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.messages-scroll.has-wallpaper .date-divider {
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* Палитра выбора обоев в настройках */
+.wallpaper-swatches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wp-swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s;
+}
+.wp-swatch.active {
+  border-color: var(--accent);
+  transform: scale(1.1);
+}

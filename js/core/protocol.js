@@ -244,10 +244,12 @@
       type: payloadData.type || 'text',
       text: payloadData.text || '',
       replyTo: payloadData.replyTo || null,
+      msgIds: payloadData.msgIds || null,
       attachments: payloadData.attachments || [], // [{ type, hash, name, dataBase64 }]
       sentAt: sentAt,
       isSelfCopy: false
     };
+
 
     // Шифруем конверт публичным ключом получателя
     var recipientEnvelope = await Crypto.sealEnvelope(

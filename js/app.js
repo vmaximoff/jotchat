@@ -809,15 +809,19 @@ existing.myHub = myHub;
 existing.publicHub = publicHub || myHub;
 await window.JotChat.DB.saveProfile(existing);
 } else {
-var profileToSave = existing;
-if (!profileToSave) {
-profileToSave = await window.JotChat.Protocol.createProfile(cleanNick, name, myHub);
-} else {
-var hubTag = prov === 'github' ? (myHub.owner + '/' + myHub.repo) : (prov + '-hub');
-profileToSave.addr = cleanNick + '@' + hubTag;
-profileToSave.name = name || cleanNick;
-profileToSave.myHub = myHub;
-}
+        var profileToSave = existing;
+        if (!profileToSave) {
+          profileToSave = await window.JotChat.Protocol.createProfile(cleanNick, name, myHub);
+        } else {
+          // Не перезаписываем первый addr существующего профиля при смене облака, чтобы не плодить второе "Избранное"
+          if (!profileToSave.addr) {
+            var hubTag = prov === 'github' ? (myHub.owner + '/' + myHub.repo) : (prov + '-hub');
+            profileToSave.addr = cleanNick + '@' + hubTag;
+          }
+          profileToSave.name = name || cleanNick;
+          profileToSave.myHub = myHub;
+        }
+
 profileToSave.publicHub = publicHub || myHub;
 setStatus('Регистрация никнейма в хабе...');
 try {

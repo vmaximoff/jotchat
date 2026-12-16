@@ -12,18 +12,25 @@
   // 1. ДРАЙВЕР ЯНДЕКС ДИСКА
   // =========================================================================
   var YandexDriver = {
+    // Пошаговое создание всех вложенных папок (например, inbox -> inbox/ch_123)
     async ensurePath(token, folderPath) {
-      await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/inbox'), {
-        method: 'PUT',
-        headers: { 'Authorization': 'OAuth ' + token }
-      }).catch(function() {});
-
-      if (folderPath && folderPath !== 'inbox') {
-        await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/' + folderPath), {
+      var clean = (folderPath || 'inbox').replace(/^\/+|\/+$/g, '');
+      var parts = clean.split('/');
+      var acc = '';
+      for (var i = 0; i < parts.length; i++) {
+        if (!parts[i]) continue;
+        acc = acc ? (acc + '/' + parts[i]) : parts[i];
+        await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/' + acc), {
           method: 'PUT',
           headers: { 'Authorization': 'OAuth ' + token }
         }).catch(function() {});
       }
+    },
+
+    wrapProxyUrl(hub, rawHref) {
+      if (!hub || !hub.proxy) return rawHref;
+      var proxy = hub.proxy.replace(/\/+$/, '');
+      return proxy + '/?url=' + encodeURIComponent(rawHref);
     },
 
     async uploadEnvelope(hub, filename, envelopeObj) {
@@ -37,7 +44,8 @@
       if (!res.ok) throw new Error('YD upload link ' + res.status);
       var data = await res.json();
 
-      var putRes = await fetch(data.href, {
+      var uploadHref = this.wrapProxyUrl(hub, data.href);
+      var putRes = await fetch(uploadHref, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(envelopeObj)
@@ -47,7 +55,6 @@
 
     async listInbox(myHub) {
       await this.ensurePath(myHub.token, 'inbox');
-      // Плоский список всех файлов в папке приложения (включая подпапки inbox/ch_... и inbox/self)
       var res = await fetch(YD_API_HOST + '/resources/files?limit=500&sort=-created', {
         headers: { 'Authorization': 'OAuth ' + myHub.token },
         cache: 'no-store'
@@ -61,7 +68,7 @@
           .filter(function(i) {
             return i.type === 'file' &&
                    i.name.endsWith('.json') &&
-                   i.path.indexOf('/inbox/') !== -1;
+                   (i.path.indexOf('/inbox/') !== -1 || i.path.indexOf('app:/inbox/') !== -1);
           })
           .map(function(i) {
             return {
@@ -79,11 +86,8 @@
       });
       if (!res.ok) return null;
       var data = await res.json();
-      var href = data.href;
-      if (myHub.proxy) {
-        var proxy = myHub.proxy.replace(/\/+$/, '');
-        href = proxy + '/?url=' + encodeURIComponent(href) + '&_t=' + Date.now();
-      }
+      var href = this.wrapProxyUrl(myHub, data.href);
+      if (myHub.proxy) href += '&_t=' + Date.now();
       var fileRes = await fetch(href);
       return fileRes.ok ? await fileRes.json() : null;
     },
@@ -105,18 +109,13 @@
       if (res.status === 404) return null;
       if (!res.ok) throw new Error('YD check user ' + res.status);
       var data = await res.json();
-      var href = myHub.proxy
-        ? myHub.proxy.replace(/\/+$/, '') + '/?url=' + encodeURIComponent(data.href)
-        : data.href;
+      var href = this.wrapProxyUrl(myHub, data.href);
       var fileRes = await fetch(href);
       return fileRes.ok ? await fileRes.json() : null;
     },
 
     async registerUserRecord(myHub, nickname, recordObj) {
-      await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/users'), {
-        method: 'PUT',
-        headers: { 'Authorization': 'OAuth ' + myHub.token }
-      }).catch(function() {});
+      await this.ensurePath(myHub.token, 'users');
 
       var path = 'app:/users/' + nickname + '.json';
       var res = await fetch(YD_API_HOST + '/resources/upload?path=' + encodeURIComponent(path) + '&overwrite=false', {
@@ -126,7 +125,8 @@
       if (!res.ok) throw new Error('YD register ' + res.status);
       var data = await res.json();
 
-      var putRes = await fetch(data.href, {
+      var uploadHref = this.wrapProxyUrl(myHub, data.href);
+      var putRes = await fetch(uploadHref, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(recordObj)
@@ -143,6 +143,7 @@
       var data = await res.json();
       var items = (data && data._embedded && data._embedded.items) || [];
       var jsonFiles = items.filter(function(i) { return i.type === 'file' && i.name.endsWith('.json'); });
+      var self = this;
 
       var users = await Promise.all(jsonFiles.map(async function(f) {
         try {
@@ -151,9 +152,7 @@
           });
           if (!dlRes.ok) return null;
           var dlData = await dlRes.json();
-          var href = myHub.proxy
-            ? myHub.proxy.replace(/\/+$/, '') + '/?url=' + encodeURIComponent(dlData.href)
-            : dlData.href;
+          var href = self.wrapProxyUrl(myHub, dlData.href);
           var fileRes = await fetch(href);
           return fileRes.ok ? await fileRes.json() : null;
         } catch (e) { return null; }
@@ -162,6 +161,7 @@
       return users.filter(Boolean);
     }
   };
+
 
   // =========================================================================
   // 2. ДРАЙВЕР DROPBOX (PKCE Refresh Token + Write-Only совместимость)

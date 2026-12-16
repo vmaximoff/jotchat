@@ -195,7 +195,8 @@
     if (!box) return;
 
     var wpMode = localStorage.getItem('jotchat_wallpaper') || 'none';
-    box.classList.remove('wp-ocean', 'wp-emerald', 'wp-sunset', 'wp-sand', 'has-wallpaper');
+     box.classList.remove('wp-ocean', 'wp-emerald', 'wp-sunset', 'wp-sand', 'wp-tg-space', 'wp-tg-botanic', 'has-wallpaper');
+
     box.style.backgroundImage = '';
 
     if (wpMode === 'custom') {

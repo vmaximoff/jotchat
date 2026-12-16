@@ -1248,17 +1248,29 @@ await window.JotChat.DB.initDB();
     var checkUpdateBtn = document.getElementById('checkUpdateBtn');
     if (checkUpdateBtn) {
       checkUpdateBtn.onclick = async function() {
-        if (!window.swRegistration) {
+        var reg = window.swRegistration;
+        if (!reg) {
           alert('Service Worker не активен (проверьте запуск по HTTPS)');
           return;
         }
         checkUpdateBtn.disabled = true;
         checkUpdateBtn.textContent = 'Проверка...';
         try {
-          await window.swRegistration.update();
-          if (window.swRegistration.waiting) {
+          await reg.update();
+
+          // Если воркер прямо сейчас скачивается (installing) — ждём завершения его установки
+          if (reg.installing) {
+            await new Promise(function(resolve) {
+              var worker = reg.installing;
+              worker.addEventListener('statechange', function() {
+                if (worker.state === 'installed' || worker.state === 'redundant') resolve();
+              });
+            });
+          }
+
+          if (reg.waiting) {
             document.getElementById('profileModal').classList.remove('open');
-            setStatus('Найдено обновление!');
+            setStatus('Найдено обновление — нажмите «Обновить»');
           } else {
             alert('У вас установлена актуальная версия JotChat');
           }
@@ -1270,6 +1282,7 @@ await window.JotChat.DB.initDB();
         }
       };
     }
+
 
   
   

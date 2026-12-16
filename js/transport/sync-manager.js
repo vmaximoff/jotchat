@@ -123,9 +123,12 @@
         var driver = getDriver(task.targetHub.provider);
         await driver.uploadEnvelope(task.targetHub, task.filename, task.envelope);
       }
+      return true;
     } catch (e) {
       console.warn('Ошибка отправки квитанции прочтения:', e);
+      return false;
     }
+
   }
 
   

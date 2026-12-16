@@ -280,31 +280,46 @@
 
                 // Обработка служебной квитанции о прочтении (двойная галочка)
 
-if (msg.type === 'read_receipt' && Array.isArray(msg.msgIds)) {
-if (!msg.isSelfCopy) {
-var chatMsgs = await DB.getMessagesByChat(msg.from);
-var updatedAny = false;
-for (var r = 0; r < chatMsgs.length; r++) {
-if (msg.msgIds.indexOf(chatMsgs[r].id) !== -1 && chatMsgs[r].status !== 'read') {
-chatMsgs[r].status = 'read';
-await DB.saveMessage(chatMsgs[r]);
-updatedAny = true;
-}
-}
-if (updatedAny && onUpdateCallback) {
-onUpdateCallback('messages_read', msg.from);
-}
-} else {
-var allChats = await DB.getAllChats();
-var targetChat = allChats.find(function(c) { return c.chatId === msg.to; });
-if (targetChat && targetChat.unreadCount > 0) {
-targetChat.unreadCount = 0;
-await DB.saveChat(targetChat);
-if (onUpdateCallback) onUpdateCallback('unread_cleared', msg.to);
-}
-}
-return;
-}
+
+                // Обработка служебной квитанции о прочтении (двойная галочка)
+                if (msg.type === 'read_receipt' && Array.isArray(msg.msgIds)) {
+                  if (!msg.isSelfCopy) {
+                    // Находим основной chatId собеседника по адресу ИЛИ по публичному ключу подписи
+                    var senderContact = contactsList.find(function(c) {
+                      return c.addr === msg.from ||
+                             (unsealed.senderSignPub && c.signPubKey === unsealed.senderSignPub);
+                    });
+                    var targetDialogId = senderContact ? senderContact.addr : msg.from;
+
+                    var chatMsgs = await DB.getMessagesByChat(targetDialogId);
+                    var updatedAny = false;
+                    for (var r = 0; r < chatMsgs.length; r++) {
+                      if (msg.msgIds.indexOf(chatMsgs[r].id) !== -1 && chatMsgs[r].status !== 'read') {
+                        chatMsgs[r].status = 'read';
+                        await DB.saveMessage(chatMsgs[r]);
+                        updatedAny = true;
+                      }
+                    }
+                    if (updatedAny && onUpdateCallback) {
+                      onUpdateCallback('messages_read', targetDialogId);
+                    }
+                  } else {
+                    var targetSyncContact = contactsList.find(function(c) { return c.addr === msg.to; });
+                    var syncDialogId = targetSyncContact ? targetSyncContact.addr : msg.to;
+
+                    var allChats = await DB.getAllChats();
+                    var targetChat = allChats.find(function(c) { return c.chatId === syncDialogId; });
+                    if (targetChat && targetChat.unreadCount > 0) {
+                      targetChat.unreadCount = 0;
+                      await DB.saveChat(targetChat);
+                      if (onUpdateCallback) onUpdateCallback('unread_cleared', syncDialogId);
+                    }
+                  }
+                  return;
+                }
+
+
+                
 // Дедупликация Multi-Hub: если это сообщение уже пришло из другого облака — пропускаем
 if (msg.id && await DB.getMessageById(msg.id)) {
 return;
@@ -473,30 +488,41 @@ clearTimeout(pollTimer);
 pollTimer = null;
 }
 }
-async function markChatMessagesAsRead(chatId) {
-if (!chatId) return;
-var DB = window.JotChat.DB;
-var myProfile = await DB.getProfile();
-if (!myProfile || chatId === myProfile.addr) return;
-var msgs = await DB.getMessagesByChat(chatId);
-var toAckMsgs = [];
-for (var i = 0; i < msgs.length; i++) {
-var m = msgs[i];
-var isIncoming = m.from === chatId && !m.isSelfCopy;
-if (isIncoming && !m.readAckSent) {
-toAckMsgs.push(m);
-}
-}
-if (toAckMsgs.length === 0) return;
-var toAckIds = toAckMsgs.map(function(m) { return m.id; });
-var sentOk = await sendReadReceipt(chatId, toAckIds);
-if (sentOk) {
-for (var j = 0; j < toAckMsgs.length; j++) {
-toAckMsgs[j].readAckSent = true;
-await DB.saveMessage(toAckMsgs[j]);
-}
-}
-}
+
+
+  async function markChatMessagesAsRead(chatId) {
+    if (!chatId) return;
+    var DB = window.JotChat.DB;
+    var myProfile = await DB.getProfile();
+    if (!myProfile || chatId === myProfile.addr) return;
+
+    var msgs = await DB.getMessagesByChat(chatId);
+    var toAckMsgs = [];
+
+    for (var i = 0; i < msgs.length; i++) {
+      var m = msgs[i];
+      // Считаем входящим любое сообщение в этом диалоге, которое пришло не от нас самих
+      var isIncoming = (m.from !== myProfile.addr && !m.isSelfCopy);
+      if (isIncoming && !m.readAckSent) {
+        toAckMsgs.push(m);
+      }
+    }
+
+    if (toAckMsgs.length === 0) return;
+
+    var toAckIds = toAckMsgs.map(function(m) { return m.id; });
+    // Отправляем квитанцию по chatId (основному адресу объединённого контакта)
+    var sentOk = await sendReadReceipt(chatId, toAckIds);
+
+    if (sentOk) {
+      for (var j = 0; j < toAckMsgs.length; j++) {
+        toAckMsgs[j].readAckSent = true;
+        await DB.saveMessage(toAckMsgs[j]);
+      }
+    }
+  }
+
+  
 async function setActiveChat(chatId) {
 activeChatId = chatId;
 if (!chatId) return;

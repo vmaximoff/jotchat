@@ -330,7 +330,8 @@
                     });
                     if (peerCnt) {
                       peerCnt.avatarUrl = msg.text || '';
-                      await saveContactAvatarDirect(peerCnt);
+                      await DB.saveContact(peerCnt);
+
                       if (onUpdateCallback) onUpdateCallback('avatar_updated', peerCnt.addr);
                     }
                   }

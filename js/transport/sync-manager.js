@@ -318,25 +318,34 @@
                   return;
                 }
 
-                // Обработка обновления аватара собеседника (или своего с другого устройства)
+                          // Обработка обновления аватара собеседника (или своего с другого устройства)
                 if (msg.type === 'avatar_update') {
-                  if (msg.from === myProfile.addr || (unsealed.senderSignPub && unsealed.senderSignPub === myProfile.signPubKey)) {
+                  var senderNick = (msg.from || '').split('@')[0];
+                  var isMyOwn = (msg.from === myProfile.addr) ||
+                                (unsealed.senderSignPub && unsealed.senderSignPub === myProfile.signPubKey);
+
+                  if (isMyOwn) {
                     myProfile.avatarUrl = msg.text || '';
                     await DB.saveProfile(myProfile);
                     if (onUpdateCallback) onUpdateCallback('avatar_updated', myProfile.addr);
                   } else {
                     var peerCnt = contactsList.find(function(c) {
-                      return c.addr === msg.from || (unsealed.senderSignPub && c.signPubKey === unsealed.senderSignPub);
+                      return c.addr === msg.from ||
+                             (unsealed.senderSignPub && c.signPubKey === unsealed.senderSignPub) ||
+                             (senderNick && c.addr.split('@')[0] === senderNick);
                     });
                     if (peerCnt) {
                       peerCnt.avatarUrl = msg.text || '';
+                      if (unsealed.senderSignPub && !peerCnt.signPubKey) {
+                        peerCnt.signPubKey = unsealed.senderSignPub;
+                      }
                       await DB.saveContact(peerCnt);
-
                       if (onUpdateCallback) onUpdateCallback('avatar_updated', peerCnt.addr);
                     }
                   }
                   return;
                 }
+
 
                 
 // Дедупликация Multi-Hub: если это сообщение уже пришло из другого облака — пропускаем

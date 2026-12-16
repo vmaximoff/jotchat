@@ -391,22 +391,29 @@
     if (!myProfile || chatId === myProfile.addr) return;
 
     var msgs = await DB.getMessagesByChat(chatId);
-    var toAckIds = [];
+    var toAckMsgs = [];
 
     for (var i = 0; i < msgs.length; i++) {
       var m = msgs[i];
       var isIncoming = m.from === chatId && !m.isSelfCopy;
       if (isIncoming && !m.readAckSent) {
-        m.readAckSent = true;
-        await DB.saveMessage(m);
-        toAckIds.push(m.id);
+        toAckMsgs.push(m);
       }
     }
 
-    if (toAckIds.length > 0) {
-      await sendReadReceipt(chatId, toAckIds);
+    if (toAckMsgs.length === 0) return;
+
+    var toAckIds = toAckMsgs.map(function(m) { return m.id; });
+    var sentOk = await sendReadReceipt(chatId, toAckIds);
+
+    if (sentOk) {
+      for (var j = 0; j < toAckMsgs.length; j++) {
+        toAckMsgs[j].readAckSent = true;
+        await DB.saveMessage(toAckMsgs[j]);
+      }
     }
   }
+
 
   async function setActiveChat(chatId) {
     activeChatId = chatId;

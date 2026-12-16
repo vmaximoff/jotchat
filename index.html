@@ -178,6 +178,23 @@
   </div>
 </div>
 
+<!-- Выбор обоев чата -->
+<div style="display:flex; flex-direction:column; gap:8px; background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:10px 12px;">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <span style="font-size:12.5px; color:var(--text-muted);">Обои для чатов</span>
+    <div style="display:flex; gap:6px;">
+      <input type="file" id="wallpaperFileInput" accept="image/*" style="display:none;">
+      <button type="button" class="btn-secondary" id="pickWallpaperBtn" style="padding:4px 9px; font-size:11.5px;">Своё фото</button>
+    </div>
+  </div>
+  <div class="wallpaper-swatches" id="wallpaperSwatches">
+    <div class="wp-swatch" data-wp="none" title="Стандартный фон" style="background:var(--bg);"></div>
+    <div class="wp-swatch" data-wp="wp-ocean" title="Глубокий океан" style="background:linear-gradient(135deg,#0f2027,#2c5364);"></div>
+    <div class="wp-swatch" data-wp="wp-emerald" title="Изумрудная ночь" style="background:linear-gradient(135deg,#09203f,#134e5e);"></div>
+    <div class="wp-swatch" data-wp="wp-sunset" title="Вечерний закат" style="background:linear-gradient(135deg,#2b102f,#8e4471);"></div>
+    <div class="wp-swatch" data-wp="wp-sand" title="Тёплый песок (для светлой темы)" style="background:linear-gradient(135deg,#e6dec8,#c4b592);"></div>
+  </div>
+</div>
 
     
     <div>

@@ -762,3 +762,33 @@ body:not(.dark) .messages-scroll.has-wallpaper .msg-row.in .msg-bubble {
   z-index: 1;
 }
 
+/* Плашка пересланного сообщения (Forward) */
+.forwarded-label {
+  font-size: 11.5px;
+  color: var(--accent);
+  font-weight: 500;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.msg-row.out .forwarded-label {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.forward-target-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  transition: background 0.15s;
+}
+
+.forward-target-item:hover {
+  background: var(--surface-hover);
+}

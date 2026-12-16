@@ -717,3 +717,48 @@ body:not(.dark) .messages-scroll.has-wallpaper .msg-row.in .msg-bubble {
   border-color: var(--accent);
   transform: scale(1.1);
 }
+
+
+/* Узорчатые обои в стиле Telegram (градиент + SVG-маска контуров) */
+.messages-scroll.wp-tg-space,
+.messages-scroll.wp-tg-botanic {
+  position: relative;
+  background-size: cover;
+}
+
+.messages-scroll.wp-tg-space {
+  background-image: linear-gradient(135deg, #0d131a 0%, #162238 50%, #1e1633 100%);
+}
+
+.messages-scroll.wp-tg-botanic {
+  background-image: linear-gradient(135deg, #0e1714 0%, #182b22 50%, #262314 100%);
+}
+
+.messages-scroll.wp-tg-space::before,
+.messages-scroll.wp-tg-botanic::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-repeat: repeat;
+  background-size: 240px 240px;
+  opacity: 0.42;
+  z-index: 0;
+}
+
+/* Паттерн 1: Космос и кристаллы */
+.messages-scroll.wp-tg-space::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://w3.org' width='240' height='240' viewBox='0 0 240 240' fill='none' stroke='%236c8cff' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='36' cy='38' r='14'/%3E%3Cellipse cx='36' cy='38' rx='24' ry='6' transform='rotate(-22 36 38)'/%3E%3Cpolygon points='115,20 121,34 136,35 124,44 128,59 115,50 102,59 106,44 94,35 109,34'/%3E%3Cpath d='M188 26l14 14-14 28-14-28z'/%3E%3Cpath d='M174 40h28'/%3E%3Cpath d='M35 112c6-12 22-12 28 0-6 12-22 12-28 0z'/%3E%3Ccircle cx='49' cy='112' r='3'/%3E%3Cpath d='M110 105l18-8-6 18 12 12-18 2-8 16-6-17-17-5 15-10z'/%3E%3Crect x='178' y='102' width='26' height='26' rx='6' transform='rotate(18 191 115)'/%3E%3Ccircle cx='191' cy='115' r='5'/%3E%3Cpath d='M32 186a16 16 0 1 0 20 20 12 12 0 1 1-20-20z'/%3E%3Cpath d='M104 195l12-22 12 22-12 10z'/%3E%3Cpath d='M176 184c8-8 22-8 30 0M181 194c5-5 15-5 20 0M186 204c3-3 7-3 10 0'/%3E%3Ccircle cx='78' cy='72' r='2'/%3E%3Ccircle cx='156' cy='76' r='2'/%3E%3Ccircle cx='76' cy='154' r='2'/%3E%3Ccircle cx='152' cy='162' r='2'/%3E%3C/svg%3E");
+}
+
+/* Паттерн 2: Золото и ботаника */
+.messages-scroll.wp-tg-botanic::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://w3.org' width='240' height='240' viewBox='0 0 240 240' fill='none' stroke='%23c8b464' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M28 52c0-18 14-28 28-28 0 14-10 28-28 28z'/%3E%3Cpath d='M28 52L56 24'/%3E%3Cpolygon points='118,22 134,38 118,54 102,38'/%3E%3Ccircle cx='118' cy='38' r='5'/%3E%3Cpath d='M178 46c6-14 24-14 30 0'/%3E%3Cpath d='M184 36l-4-8M193 33v-9M202 36l4-8'/%3E%3Cpath d='M32 126l14-22 14 22H32z'/%3E%3Cpath d='M106 108c10-10 26-10 26 6 0 14-26 24-26 24s-26-10-26-24c0-16 16-16 26-6z'/%3E%3Ccircle cx='190' cy='116' r='15'/%3E%3Cpath d='M190 101v30M175 116h30'/%3E%3Cpath d='M28 196q16-18 32 0t32 0'/%3E%3Crect x='110' y='178' width='24' height='24' rx='12'/%3E%3Cpath d='M178 202l14-24 14 24M183 194h18'/%3E%3Ccircle cx='78' cy='76' r='2'/%3E%3Ccircle cx='158' cy='74' r='2'/%3E%3Ccircle cx='74' cy='158' r='2'/%3E%3Ccircle cx='156' cy='156' r='2'/%3E%3C/svg%3E");
+}
+
+.messages-scroll.wp-tg-space > *,
+.messages-scroll.wp-tg-botanic > * {
+  position: relative;
+  z-index: 1;
+}
+

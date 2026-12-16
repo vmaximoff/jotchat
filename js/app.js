@@ -1168,6 +1168,8 @@ var profile = await window.JotChat.DB.getProfile();
 if (!profile) return;
 delete profile.avatarUrl;
 await window.JotChat.DB.saveProfile(profile);
+  window.JotChat.Sync.broadcastAvatarUpdate('');
+
 setAvatarContent(document.getElementById('myAvatarPreview'), profile.name, '');
 clearMyAvBtn.style.display = 'none';
 if (currentChatId === profile.addr) {

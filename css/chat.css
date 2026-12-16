@@ -570,6 +570,47 @@ body:not(.dark) .date-divider {
   color: var(--text-muted);
 }
 
+
+
+/* Кликабельная зона информации в шапке диалога */
+.chat-header-info {
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 2px 6px;
+  margin-left: -6px;
+  transition: background 0.15s;
+}
+.chat-header-info:hover {
+  background: var(--surface-hover);
+}
+
+/* Блок технической информации в карточке контакта */
+.contact-info-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.contact-info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.contact-info-label {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.contact-info-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: right;
+  word-break: break-all;
+}
+
+
 .pinned-bar-segment.active {
   background: var(--accent);
 }

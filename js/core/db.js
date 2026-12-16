@@ -1,4 +1,5 @@
 // js/core/db.js — Локальное хранилище IndexedDB для JotChat PWA
+
 (function() {
   window.JotChat = window.JotChat || {};
 

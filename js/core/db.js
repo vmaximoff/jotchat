@@ -62,11 +62,15 @@
     return dbOp('contacts', 'readonly', function(s) { return s.getAll(); }).then(function(r) { return r || []; });
   }
 
-  async function saveContact(contact) {
+   async function saveContact(contact) {
     var existingList = await getAllContacts();
+    var nickPrefix = (contact.addr || '').split('@')[0];
+
+    // Ищем существующего собеседника по ключу шифрования, ключу подписи ИЛИ по совпадению никнейма
     var samePerson = existingList.find(function(c) {
       return (c.encPubKey && contact.encPubKey && c.encPubKey === contact.encPubKey) ||
-             (c.signPubKey && contact.signPubKey && c.signPubKey === contact.signPubKey);
+             (c.signPubKey && contact.signPubKey && c.signPubKey === contact.signPubKey) ||
+             (nickPrefix && c.addr && c.addr.split('@')[0] === nickPrefix);
     });
 
     if (samePerson) {
@@ -86,22 +90,25 @@
         if (!exists) mergedHubs.push(nh);
       });
 
-      samePerson.hub = newHubs[0] || samePerson.hub;
+      samePerson.hub = mergedHubs[0] || samePerson.hub;
       samePerson.hubs = mergedHubs;
       if (contact.signPubKey && !samePerson.signPubKey) {
         samePerson.signPubKey = contact.signPubKey;
       }
-      if (contact.encPubKey && !samePerson.encPubKey) {
+      if (contact.encPubKey) {
         samePerson.encPubKey = contact.encPubKey;
       }
-      if (typeof contact.avatarUrl === 'string') {
+      if (typeof contact.avatarUrl === 'string' && contact.avatarUrl) {
         samePerson.avatarUrl = contact.avatarUrl;
       }
-      return dbOp('contacts', 'readwrite', function(s) { return s.put(samePerson); });
+      await dbOp('contacts', 'readwrite', function(s) { return s.put(samePerson); });
+      return samePerson;
     }
 
-    return dbOp('contacts', 'readwrite', function(s) { return s.put(contact); });
+    await dbOp('contacts', 'readwrite', function(s) { return s.put(contact); });
+    return contact;
   }
+
 
   function getAllChats() {
     return dbOp('chats', 'readonly', function(s) { return s.getAll(); }).then(function(r) {

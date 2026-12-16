@@ -259,7 +259,7 @@
       }
     });
 
-    if (profile) {
+       if (profile) {
       if (!map[profile.addr]) {
         map[profile.addr] = {
           chatId: profile.addr,
@@ -270,9 +270,11 @@
           avatarUrl: profile.avatarUrl || ''
         };
       } else {
+        map[profile.addr].title = 'Избранное';
         map[profile.addr].avatarUrl = profile.avatarUrl || '';
       }
     }
+
 
 
     var items = Object.values(map).sort(function(a, b) {

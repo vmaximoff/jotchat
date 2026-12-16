@@ -1,5 +1,5 @@
 // sw.js — Оффлайн-кэш и автообновление PWA для JotChat
-var CACHE_NAME = 'jotchat-pwa-v52';
+var CACHE_NAME = 'jotchat-pwa-v53';
 
 var STATIC_ASSETS = [
   './',

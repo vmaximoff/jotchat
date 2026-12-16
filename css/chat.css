@@ -737,14 +737,16 @@ body:not(.dark) .messages-scroll.has-wallpaper .msg-row.in .msg-bubble {
 .messages-scroll.wp-tg-space::before,
 .messages-scroll.wp-tg-botanic::before {
   content: "";
-  position: fixed;
+  position: absolute;
   inset: 0;
+  min-height: 100%;
   pointer-events: none;
   background-repeat: repeat;
   background-size: 240px 240px;
-  opacity: 0.42;
+  opacity: 0.45;
   z-index: 0;
 }
+
 
 /* Паттерн 1: Космос и кристаллы */
 .messages-scroll.wp-tg-space::before {

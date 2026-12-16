@@ -21,7 +21,7 @@ self.addEventListener('install', function(e) {
   e.waitUntil(
     caches.open(CACHE_NAME).then(function(cache) {
       return Promise.all(
-        ASSETS.map(function(url) {
+        STATIC_ASSETS.map(function(url) {
           return fetch(new Request(url, { cache: 'reload' })).then(function(res) {
             if (res.ok) return cache.put(url, res);
           });

@@ -54,7 +54,7 @@
 
 
 
-    async listInbox(myHub) {
+    async listInbox(myHub) {    async listInbox(myHub) {
       await this.ensurePath(myHub.token, 'inbox');
       var res = await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/inbox') + '&limit=200', {
         headers: { 'Authorization': 'OAuth ' + myHub.token },
@@ -101,6 +101,7 @@
 
       return { files: resultFiles };
     },
+
 
 
     async downloadEnvelope(myHub, fileInfo) {

@@ -278,7 +278,7 @@
 
                 var msg = unsealed.message;
 
-                // Обработка служебной квитанции о прочтении (двойная галочка)
+         
 
 
                 // Обработка служебной квитанции о прочтении (двойная галочка)
@@ -318,6 +318,24 @@
                   return;
                 }
 
+                // Обработка обновления аватара собеседника (или своего с другого устройства)
+                if (msg.type === 'avatar_update') {
+                  if (msg.from === myProfile.addr || (unsealed.senderSignPub && unsealed.senderSignPub === myProfile.signPubKey)) {
+                    myProfile.avatarUrl = msg.text || '';
+                    await DB.saveProfile(myProfile);
+                    if (onUpdateCallback) onUpdateCallback('avatar_updated', myProfile.addr);
+                  } else {
+                    var peerCnt = contactsList.find(function(c) {
+                      return c.addr === msg.from || (unsealed.senderSignPub && c.signPubKey === unsealed.senderSignPub);
+                    });
+                    if (peerCnt) {
+                      peerCnt.avatarUrl = msg.text || '';
+                      await saveContactAvatarDirect(peerCnt);
+                      if (onUpdateCallback) onUpdateCallback('avatar_updated', peerCnt.addr);
+                    }
+                  }
+                  return;
+                }
 
                 
 // Дедупликация Multi-Hub: если это сообщение уже пришло из другого облака — пропускаем

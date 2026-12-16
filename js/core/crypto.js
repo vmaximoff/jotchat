@@ -189,11 +189,12 @@
         );
       }
 
-return {
-  message: inner.msg,
-  verified: verified,
-  senderSignPub: inner.senderSignPub || null
-};
+      return {
+        message: bundle.msg,
+        verified: verified,
+        senderSignPub: bundle.senderSignPub || null
+      };
+
 
 
     } catch (e) {

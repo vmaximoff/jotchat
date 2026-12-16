@@ -106,10 +106,11 @@
       if (contact.encPubKey && !samePerson.encPubKey) {
         samePerson.encPubKey = contact.encPubKey;
       }
+      if (typeof contact.avatarUrl === 'string') {
+        samePerson.avatarUrl = contact.avatarUrl;
+      }
       return dbOp('contacts', 'readwrite', function(s) { return s.put(samePerson); });
-    }
 
-    return dbOp('contacts', 'readwrite', function(s) { return s.put(contact); });
   }
 
 

@@ -271,6 +271,17 @@
     </div>
 
     <div style="display:flex; gap:8px; margin-top:6px;">
+      
+<div style="display:flex; align-items:center; justify-content:space-between; background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:8px 12px; font-size:12.5px;">
+  <span id="extraHubStatusText" style="color:var(--text-muted);">Резервный хаб: не подключён</span>
+  <div style="display:flex; gap:6px;">
+    <button type="button" class="btn-secondary" id="bindExtraHubBtn" style="padding:4px 8px; font-size:11.5px;">+ Добавить текущий</button>
+    <button type="button" class="btn-secondary" id="clearExtraHubBtn" style="padding:4px 8px; font-size:11.5px; display:none;">✕</button>
+  </div>
+</div>
+
+
+      
       <button class="btn-primary" id="saveProfileBtn" style="flex:1;">Сохранить и сгенерировать ключи</button>
       <button class="btn-secondary" id="closeProfileBtn">Закрыть</button>
     </div>

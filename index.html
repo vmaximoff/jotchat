@@ -166,6 +166,20 @@
 </div>
 
 
+<div class="avatar-picker-row">
+  <div class="avatar avatar-preview-lg" id="myAvatarPreview">?</div>
+  <div style="display:flex; flex-direction:column; gap:6px; flex:1;">
+    <div style="font-size:12.5px; color:var(--text-muted);">Фото профиля (локально)</div>
+    <div style="display:flex; gap:6px;">
+      <input type="file" id="myAvatarInput" accept="image/*" style="display:none;">
+      <button type="button" class="btn-secondary" id="pickMyAvatarBtn" style="padding:5px 10px; font-size:12px;">Выбрать фото</button>
+      <button type="button" class="btn-secondary" id="clearMyAvatarBtn" style="padding:5px 8px; font-size:12px; display:none;">✕</button>
+    </div>
+  </div>
+</div>
+
+
+    
     <div>
       <label class="field-label">Ваш никнейм (латиница)</label>
       <input type="text" class="text-input" id="profNick" placeholder="например: maxim">
@@ -419,6 +433,19 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>
     </div>
+
+    <div class="avatar-picker-row">
+  <div class="avatar avatar-preview-lg" id="ccAvatarPreview">?</div>
+  <div style="display:flex; flex-direction:column; gap:6px; flex:1;">
+    <div style="font-size:12.5px; color:var(--text-muted);">Аватар собеседника</div>
+    <div style="display:flex; gap:6px;">
+      <input type="file" id="contactAvatarInput" accept="image/*" style="display:none;">
+      <button type="button" class="btn-secondary" id="pickContactAvatarBtn" style="padding:5px 10px; font-size:12px;">Задать фото</button>
+      <button type="button" class="btn-secondary" id="clearContactAvatarBtn" style="padding:5px 8px; font-size:12px; display:none;">✕</button>
+    </div>
+  </div>
+</div>
+
 
     <div>
       <label class="field-label">Отображаемое имя (локально у вас)</label>

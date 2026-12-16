@@ -153,7 +153,13 @@
 <!-- МОДАЛКА 1: НАСТРОЙКА ПРОФИЛЯ И ОБЛАЧНОГО ХАБА -->
 <div class="modal-backdrop" id="profileModal">
   <div class="modal-card">
-    <div class="modal-title">Мой профиль и транзитный хаб</div>
+    <div class="modal-header">
+  <div class="modal-title">Мой профиль и транзитный хаб</div>
+  <button type="button" class="icon-btn" id="closeProfileBtn" title="Закрыть" style="padding:4px; margin-right:-4px;">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+  </button>
+</div>
+
 
     <div>
       <label class="field-label">Ваш никнейм (латиница)</label>
@@ -281,9 +287,10 @@
 </div>
 
 
-      
-      <button class="btn-primary" id="saveProfileBtn" style="flex:1;">Сохранить и сгенерировать ключи</button>
-      <button class="btn-secondary" id="closeProfileBtn">Закрыть</button>
+      <div style="margin-top:6px;">
+  <button class="btn-primary" id="saveProfileBtn" style="width:100%;">Сохранить и создать ключи</button>
+</div>
+
     </div>
 
     <hr style="border:none; border-top:1px solid var(--border); margin:4px 0;">

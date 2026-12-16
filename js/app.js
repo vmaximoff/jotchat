@@ -1098,23 +1098,35 @@ setStatus('Контакт добавлен: ' + contact.name);
 alert(e.message || 'Не удалось прочитать визитку');
 }
 }
-// 7. Запуск цикла фоновой синхронизации
-function startSyncLoop() {
-window.JotChat.Sync.startPolling(async function(event, data) {
-if (event === 'message_sent' || event === 'message_delivered' || event === 'message_error' || event === 'messages_read') {
-await renderMessages(currentChatId);
-await renderChatList(document.getElementById('chatSearchInput').value);
-} else if (event === 'inbox_updated') {
-setStatus('Обновлено в ' + formatTime(Date.now()));
-if (data && data.hasNewIncoming) {
-playIncomingSound();
-}
-await renderChatList(document.getElementById('chatSearchInput').value);
-if (currentChatId) await renderMessages(currentChatId);
-}
-});
-setStatus('Онлайн • E2EE активно');
-}
+
+  // 7. Запуск цикла фоновой синхронизации
+  function startSyncLoop() {
+    window.JotChat.Sync.startPolling(async function(event, data) {
+      if (
+        event === 'message_sent' ||
+        event === 'message_delivered' ||
+        event === 'message_error' ||
+        event === 'messages_read' ||
+        event === 'avatar_updated'
+      ) {
+        await renderMessages(currentChatId);
+        await renderChatList(document.getElementById('chatSearchInput').value);
+        if (event === 'avatar_updated' && currentChatId && currentChatId === data) {
+          await openChat(currentChatId);
+        }
+      } else if (event === 'inbox_updated') {
+        setStatus('Обновлено в ' + formatTime(Date.now()));
+        if (data && data.hasNewIncoming) {
+          playIncomingSound();
+        }
+        await renderChatList(document.getElementById('chatSearchInput').value);
+        if (currentChatId) await renderMessages(currentChatId);
+      }
+    });
+    setStatus('Онлайн • E2EE активно');
+  }
+
+  
 // 8. Привязка событий DOM при загрузке
 document.addEventListener('DOMContentLoaded', async function() {
 await window.JotChat.DB.initDB();

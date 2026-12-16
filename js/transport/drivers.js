@@ -56,30 +56,52 @@
 
     async listInbox(myHub) {
       await this.ensurePath(myHub.token, 'inbox');
-      var res = await fetch(YD_API_HOST + '/resources/files?limit=500&sort=-created', {
+      var res = await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/inbox') + '&limit=200', {
         headers: { 'Authorization': 'OAuth ' + myHub.token },
         cache: 'no-store'
       });
       if (!res.ok) return { files: [] };
-      var data = await res.json();
-      var items = (data && data.items) || [];
 
-      return {
-        files: items
-          .filter(function(i) {
-            return i.type === 'file' &&
-                   i.name.endsWith('.json') &&
-                   (i.path.indexOf('/inbox/') !== -1 || i.path.indexOf('app:/inbox/') !== -1);
-          })
-          .map(function(i) {
-            return {
-              fileId: i.path,
-              path: i.path,
-              createdAt: new Date(i.created).getTime()
-            };
-          })
-      };
+      var data = await res.json();
+      var topItems = (data && data._embedded && data._embedded.items) || [];
+      var resultFiles = [];
+
+      for (var i = 0; i < topItems.length; i++) {
+        var item = topItems[i];
+        if (item.type === 'file' && item.name.endsWith('.json')) {
+          resultFiles.push({
+            fileId: item.path,
+            path: item.path,
+            createdAt: new Date(item.created).getTime()
+          });
+        } else if (item.type === 'dir') {
+          // Читаем файлы внутри подпапок каналов (inbox/ch_... и inbox/self)
+          try {
+            var subRes = await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent(item.path) + '&limit=500', {
+              headers: { 'Authorization': 'OAuth ' + myHub.token },
+              cache: 'no-store'
+            });
+            if (subRes.ok) {
+              var subData = await subRes.json();
+              var subItems = (subData && subData._embedded && subData._embedded.items) || [];
+              for (var j = 0; j < subItems.length; j++) {
+                var f = subItems[j];
+                if (f.type === 'file' && f.name.endsWith('.json')) {
+                  resultFiles.push({
+                    fileId: f.path,
+                    path: f.path,
+                    createdAt: new Date(f.created).getTime()
+                  });
+                }
+              }
+            }
+          } catch (e) {}
+        }
+      }
+
+      return { files: resultFiles };
     },
+
 
     async downloadEnvelope(myHub, fileInfo) {
       var res = await fetch(YD_API_HOST + '/resources/download?path=' + encodeURIComponent(fileInfo.path), {

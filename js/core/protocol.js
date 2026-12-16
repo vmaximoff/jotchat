@@ -272,7 +272,7 @@
     var msgId = 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
     var sentAt = Date.now();
 
-    var messageForRecipient = {
+       var messageForRecipient = {
       id: msgId,
       from: myProfile.addr,
       fromName: myProfile.name,
@@ -280,6 +280,7 @@
       type: payloadData.type || 'text',
       text: payloadData.text || '',
       replyTo: payloadData.replyTo || null,
+      forwardedFrom: payloadData.forwardedFrom || null,
       msgIds: payloadData.msgIds || null,
       attachments: payloadData.attachments || [],
       sentAt: sentAt,

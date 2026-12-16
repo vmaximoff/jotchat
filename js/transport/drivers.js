@@ -12,7 +12,6 @@
   // 1. ДРАЙВЕР ЯНДЕКС ДИСКА
   // =========================================================================
   var YandexDriver = {
-    // Пошаговое создание всех вложенных папок (например, inbox -> inbox/ch_123)
     async ensurePath(token, folderPath) {
       var clean = (folderPath || 'inbox').replace(/^\/+|\/+$/g, '');
       var parts = clean.split('/');
@@ -52,9 +51,7 @@
       if (!putRes.ok) throw new Error('YD put ' + putRes.status);
     },
 
-
-
-    async listInbox(myHub) {    async listInbox(myHub) {
+    async listInbox(myHub) {
       await this.ensurePath(myHub.token, 'inbox');
       var res = await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/inbox') + '&limit=200', {
         headers: { 'Authorization': 'OAuth ' + myHub.token },
@@ -75,7 +72,6 @@
             createdAt: new Date(item.created).getTime()
           });
         } else if (item.type === 'dir') {
-          // Читаем файлы внутри подпапок каналов (inbox/ch_... и inbox/self)
           try {
             var subRes = await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent(item.path) + '&limit=500', {
               headers: { 'Authorization': 'OAuth ' + myHub.token },
@@ -101,8 +97,6 @@
 
       return { files: resultFiles };
     },
-
-
 
     async downloadEnvelope(myHub, fileInfo) {
       var res = await fetch(YD_API_HOST + '/resources/download?path=' + encodeURIComponent(fileInfo.path), {
@@ -139,10 +133,7 @@
         if (!res.ok) throw new Error('YD check user ' + res.status);
 
         var data = await res.json();
-        var href = myHub.proxy
-          ? myHub.proxy.replace(/\/+$/, '') + '/?url=' + encodeURIComponent(data.href)
-          : data.href;
-
+        var href = this.wrapProxyUrl(myHub, data.href);
         var fileRes = await fetch(href, { signal: controller.signal });
         return fileRes.ok ? await fileRes.json() : null;
       } catch (e) {
@@ -155,12 +146,8 @@
       }
     },
 
-
     async registerUserRecord(myHub, nickname, recordObj) {
-      await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/users'), {
-        method: 'PUT',
-        headers: { 'Authorization': 'OAuth ' + myHub.token }
-      }).catch(function() {});
+      await this.ensurePath(myHub.token, 'users');
 
       var path = 'app:/users/' + nickname + '.json';
       var res = await fetch(YD_API_HOST + '/resources/upload?path=' + encodeURIComponent(path) + '&overwrite=false', {
@@ -177,8 +164,6 @@
       });
       if (!putRes.ok) throw new Error('YD register put ' + putRes.status);
     },
-
-
 
     async listHubUsers(myHub) {
       var res = await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/users') + '&limit=200', {
@@ -207,7 +192,6 @@
       return users.filter(Boolean);
     }
   };
-
 
   // =========================================================================
   // 2. ДРАЙВЕР DROPBOX (PKCE Refresh Token + Write-Only совместимость)
@@ -267,38 +251,36 @@
         },
         body: JSON.stringify({ path: '/inbox', recursive: true })
       });
-      if (res.status === 409) return { files: [] };
-      if (!res.ok) throw new Error('DBX list ' + res.status);
-      var data = await res.json();
-      return {
-        cursor: data.cursor,
-        files: (data.entries || [])
-          .filter(function(e) { return e['.tag'] === 'file' && e.name.endsWith('.json'); })
-          .map(function(e) {
-            return {
-              fileId: e.path_lower,
-              path: e.path_lower,
-              createdAt: new Date(e.client_modified || e.server_modified).getTime()
-            };
-          })
-      };
-    },
-
-    async downloadEnvelope(myHub, fileInfo) {
-      var token = await this.getAccessToken(myHub);
-      var res = await fetch(DBX_CONTENT_HOST + '/2/files/download', {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + token,
-          'Dropbox-API-Arg': JSON.stringify({ path: fileInfo.path })
-        }
-      });
-      return res.ok ? await res.json() : null;
-    },
-
-    async deleteEnvelopes(myHub, fileList) {
-      if (!fileList.length) return;
-      var token = await this.getAccessToken(myHub);
+if (res.status === 409) return { files: [] };
+if (!res.ok) throw new Error('DBX list ' + res.status);
+var data = await res.json();
+return {
+cursor: data.cursor,
+files: (data.entries || [])
+.filter(function(e) { return e['.tag'] === 'file' && e.name.endsWith('.json'); })
+.map(function(e) {
+return {
+fileId: e.path_lower,
+path: e.path_lower,
+createdAt: new Date(e.client_modified || e.server_modified).getTime()
+};
+})
+};
+},
+async downloadEnvelope(myHub, fileInfo) {
+var token = await this.getAccessToken(myHub);
+var res = await fetch(DBX_CONTENT_HOST + '/2/files/download', {
+method: 'POST',
+headers: {
+'Authorization': 'Bearer ' + token,
+'Dropbox-API-Arg': JSON.stringify({ path: fileInfo.path })
+}
+});
+return res.ok ? await res.json() : null;
+},
+async deleteEnvelopes(myHub, fileList) {
+if (!fileList.length) return;
+var token = await this.getAccessToken(myHub);
 await fetch(DBX_API_HOST + '/2/files/delete_batch', {
 method: 'POST',
 headers: {
@@ -376,8 +358,7 @@ return users.filter(Boolean);
 // =========================================================================
 var GitHubDriver = {
 async uploadEnvelope(hub, filename, envelopeObj) {
-var targetDir = (hub.inboxPath || 'inbox').replace(/^\/+|\/+$/g, '');
-
+var targetDir = (hub.inboxPath || 'inbox').replace(/^/+|/+$/g, '');
 var url = GH_API_HOST + '/repos/' + hub.owner + '/' + hub.repo + '/contents/' + targetDir + '/' + filename;
 var contentB64 = btoa(unescape(encodeURIComponent(JSON.stringify(envelopeObj))));
 var res = await fetch(url, {
@@ -405,7 +386,7 @@ var res = await fetch(url, { headers: headers, cache: 'no-store' });
 if (res.status === 304) return { notModified: true, files: [] };
 if (res.status === 404) return { files: [] };
 if (!res.ok) throw new Error('GH list ' + res.status);
-myHub._lastEtag = res.headers.get('ETag');
+myHub.lastEtag = res.headers.get('ETag');
 var data = await res.json();
 var tree = (data && data.tree) || [];
 return {
@@ -417,7 +398,7 @@ f.path.endsWith('.json');
 })
 .map(function(f) {
 var name = f.path.split('/').pop();
-var ts = Number(name.split('_')[0]) || Date.now();
+var ts = Number(name.split('')[0]) || Date.now();
 return {
 fileId: f.path,
 path: f.path,

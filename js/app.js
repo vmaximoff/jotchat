@@ -1084,21 +1084,33 @@ requestAnimationFrame(scanTick);
 } catch (e) {}
 }
 }
-async function saveNewContact() {
-var raw = document.getElementById('contactCardInput').value;
-try {
-var contact = window.JotChat.Protocol.parseContactCard(raw);
-await window.JotChat.DB.saveContact(contact);
-stopQrCamera();
-document.getElementById('addContactModal').classList.remove('open');
-await renderChatList();
-await openChat(contact.addr);
-setStatus('Контакт добавлен: ' + contact.name);
-} catch (e) {
-alert(e.message || 'Не удалось прочитать визитку');
-}
-}
 
+  
+  async function saveNewContact() {
+    var raw = document.getElementById('contactCardInput').value;
+    try {
+      var parsed = window.JotChat.Protocol.parseContactCard(raw);
+      var savedContact = await window.JotChat.DB.saveContact(parsed);
+      var targetAddr = (savedContact && savedContact.addr) ? savedContact.addr : parsed.addr;
+
+      // Если новый адрес отличается от первого сохранённого — удаляем пустой дубль чата, если он был
+      if (parsed.addr !== targetAddr) {
+        await window.JotChat.DB.deleteChatAndHistory(parsed.addr);
+      }
+
+      stopQrCamera();
+      document.getElementById('addContactModal').classList.remove('open');
+      await renderChatList();
+      await openChat(targetAddr);
+      setStatus('Контакт объединён: ' + (savedContact.name || targetAddr));
+    } catch (e) {
+      alert(e.message || 'Не удалось прочитать визитку');
+    }
+  }
+
+
+
+  
   // 7. Запуск цикла фоновой синхронизации
   function startSyncLoop() {
     window.JotChat.Sync.startPolling(async function(event, data) {

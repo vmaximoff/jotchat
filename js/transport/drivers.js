@@ -108,17 +108,35 @@
     },
 
     async checkUserRecord(myHub, nickname) {
-      var path = 'app:/users/' + nickname + '.json';
-      var res = await fetch(YD_API_HOST + '/resources/download?path=' + encodeURIComponent(path), {
-        headers: { 'Authorization': 'OAuth ' + myHub.token }
-      });
-      if (res.status === 404) return null;
-      if (!res.ok) throw new Error('YD check user ' + res.status);
-      var data = await res.json();
-      var href = this.wrapProxyUrl(myHub, data.href);
-      var fileRes = await fetch(href);
-      return fileRes.ok ? await fileRes.json() : null;
+      var controller = new AbortController();
+      var timer = setTimeout(function() { controller.abort(); }, 8000);
+
+      try {
+        var path = 'app:/users/' + nickname + '.json';
+        var res = await fetch(YD_API_HOST + '/resources/download?path=' + encodeURIComponent(path), {
+          headers: { 'Authorization': 'OAuth ' + myHub.token },
+          signal: controller.signal
+        });
+        if (res.status === 404) return null;
+        if (!res.ok) throw new Error('YD check user ' + res.status);
+
+        var data = await res.json();
+        var href = myHub.proxy
+          ? myHub.proxy.replace(/\/+$/, '') + '/?url=' + encodeURIComponent(data.href)
+          : data.href;
+
+        var fileRes = await fetch(href, { signal: controller.signal });
+        return fileRes.ok ? await fileRes.json() : null;
+      } catch (e) {
+        if (e.name === 'AbortError') {
+          throw new Error('Таймаут ответа от Яндекс Диска или CORS-прокси (8 сек)');
+        }
+        throw e;
+      } finally {
+        clearTimeout(timer);
+      }
     },
+
 
     async registerUserRecord(myHub, nickname, recordObj) {
       await fetch(YD_API_HOST + '/resources?path=' + encodeURIComponent('app:/users'), {

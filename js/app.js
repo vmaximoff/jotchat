@@ -463,9 +463,13 @@ bubbleEl.addEventListener('touchmove', function() { clearTimeout(pressTimer); })
 if (m.replyTo && m.replyTo.id) {
 var qBox = document.createElement('div');
 qBox.className = 'reply-quote-box';
+
 qBox.innerHTML =
-'' + escapeHtml(m.replyTo.author || '') + '' +
-'' + escapeHtml(m.replyTo.text || '📎 Вложение') + '';
+  '<div class="reply-quote-author">' + escapeHtml(m.replyTo.author || '') + '</div>' +
+  '<div class="reply-quote-text">' + escapeHtml(m.replyTo.text || '📎 Вложение') + '</div>';
+
+  
+
 (function(replyId) {
 qBox.onclick = function(e) {
 e.stopPropagation();
@@ -509,24 +513,27 @@ footer.className = 'msg-footer';
 var timeSpan = document.createElement('span');
 timeSpan.style.cssText = 'display:inline-flex; align-items:center; gap:3px;';
 var timeStr = formatTime(m.sentAt);
-if (isOut) {
-var outSvg = '';
-if (m.status === 'sending') {
-outSvg = '';
-} else if (m.status === 'error') {
-outSvg = '';
-} else if (m.status === 'read') {
-outSvg = '';
-} else {
-outSvg = '';
-}
-timeSpan.innerHTML = timeStr + ' ' + outSvg;
-} else if (m.verified) {
-var lockSvg = '';
-timeSpan.innerHTML = timeStr + ' ' + lockSvg;
-} else {
-timeSpan.textContent = timeStr;
-}
+
+      if (isOut) {
+        var outSvg = '';
+        if (m.status === 'sending') {
+          outSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>';
+        } else if (m.status === 'error') {
+          outSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ff6b6b" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+        } else if (m.status === 'read') {
+          outSvg = '<svg width="16" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Прочитано"><polyline points="18 6 7 17 2 12"/><polyline points="22 10 13.5 18.5 11 16"/></svg>';
+        } else {
+          outSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Отправлено"><polyline points="20 6 9 17 4 12"/></svg>';
+        }
+        timeSpan.innerHTML = timeStr + ' ' + outSvg;
+      } else if (m.verified) {
+        var lockSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Подпись ECDSA подтверждена"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+        timeSpan.innerHTML = timeStr + ' ' + lockSvg;
+      } else {
+        timeSpan.textContent = timeStr;
+      }
+
+  
 footer.appendChild(timeSpan);
 if (isOut && m.status === 'error') {
 var retryBtn = document.createElement('button');
@@ -1265,8 +1272,7 @@ stopQrCamera();
 return;
 }
 var ctxMenu = document.getElementById('msgContextMenu');
-if (ctxMenu && ctxMenu.classList.contains('open
-')) {
+if (ctxMenu && ctxMenu.classList.contains('open')) {
 closeMsgContextMenu();
 return;
 }
@@ -1401,14 +1407,18 @@ var appKey = document.getElementById('dbxHubAppKey').value.trim();
 if (!appKey) return alert('Сначала введите App key из Dropbox App Console');
 var array = new Uint8Array(32);
 crypto.getRandomValues(array);
-var verifier = btoa(String.fromCharCode.apply(null, array))
-.replace(/+/g, '-').replace(///g, '_').replace(/=+$/, '');
+  var verifier = btoa(String.fromCharCode.apply(null, array))
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+
 sessionStorage.setItem('dbx_pkce_verifier', verifier);
 sessionStorage.setItem('dbx_temp_app_key', appKey);
 var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
 var challenge = btoa(String.fromCharCode.apply(null, new Uint8Array(digest)))
-.replace(/+/g, '-').replace(///g, '_').replace(/=+$/, '');
-var cleanPath = window.location.pathname.replace(/index.html$/, '');
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+var cleanPath = window.location.pathname.replace(/index\.html$/, '');
+
 var redirectUri = encodeURIComponent(window.location.origin + cleanPath);
 var dbxAuthUrl = ['https', '://', 'www.', 'dropbox.com', '/oauth2/authorize?client_id='].join('');
 window.location.href = dbxAuthUrl + encodeURIComponent(appKey) +

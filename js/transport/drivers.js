@@ -223,16 +223,18 @@
   // =========================================================================
   var DropboxDriver = {
     async getAccessToken(hub) {
-      if (hub.accessToken && hub.tokenExp && Date.now() < hub.tokenExp) {
+      if (!hub) throw new Error('DBX: пустая конфигурация хаба');
+      if (hub.accessToken && (!hub.refreshToken || (hub.tokenExp && Date.now() < hub.tokenExp))) {
         return hub.accessToken;
       }
       if (!hub.appKey || !hub.refreshToken) {
-        return hub.accessToken;
+        if (hub.accessToken) return hub.accessToken;
+        throw new Error('DBX: отсутствуют appKey или refreshToken');
       }
       var body = new URLSearchParams({
         grant_type: 'refresh_token',
-        refresh_token: hub.refreshToken,
-        client_id: hub.appKey
+        refresh_token: hub.refreshToken.trim(),
+        client_id: hub.appKey.trim()
       });
       var res = await fetch(DBX_API_HOST + '/oauth2/token', {
         method: 'POST',
@@ -245,6 +247,7 @@
       hub.tokenExp = Date.now() + ((data.expires_in || 14400) - 300) * 1000;
       return hub.accessToken;
     },
+
 
     async uploadEnvelope(hub, filename, envelopeObj) {
       var token = await this.getAccessToken(hub);

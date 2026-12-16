@@ -756,12 +756,20 @@
         document.getElementById('ghHubToken').value = hub.token || '';
       }
     }
+
+    // Меняем текст кнопки в зависимости от того, создан ли уже профиль
+    var saveBtn = document.getElementById('saveProfileBtn');
+    if (saveBtn) {
+      saveBtn.textContent = profile ? 'Сохранить настройки' : 'Сохранить и сгенерировать ключи';
+    }
+
     if (typeof updateExtraHubBadge === 'function') {
       updateExtraHubBadge(profile);
     }
     pushNavState('modal');
     document.getElementById('profileModal').classList.add('open');
   }
+
 
   
 

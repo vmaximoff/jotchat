@@ -367,6 +367,94 @@ setAvatarContent(document.getElementById('headerAvatar'), title, avatarUrl);
 await renderChatList(document.getElementById('chatSearchInput').value);
 await renderMessages(chatId);
 }
+
+  async function openForwardModal(msgToForward) {
+    if (!msgToForward) return;
+    var DB = window.JotChat.DB;
+    var profile = await DB.getProfile();
+    var contacts = await DB.getAllContacts();
+    var listEl = document.getElementById('forwardTargetsList');
+    if (!listEl) return;
+
+    var targets = [];
+    if (profile) {
+      targets.push({
+        chatId: profile.addr,
+        title: 'Избранное',
+        avatarUrl: profile.avatarUrl || ''
+      });
+    }
+    contacts.forEach(function(c) {
+      targets.push({
+        chatId: c.addr,
+        title: c.name || c.addr.split('@')[0],
+        avatarUrl: c.avatarUrl || ''
+      });
+    });
+
+    listEl.innerHTML = '';
+    targets.forEach(function(t) {
+      var row = document.createElement('div');
+      row.className = 'forward-target-item';
+
+      var av = document.createElement('div');
+      av.className = 'avatar';
+      av.style.cssText = 'width:34px; height:34px; font-size:14px;';
+      setAvatarContent(av, t.title, t.avatarUrl);
+
+      var nameEl = document.createElement('div');
+      nameEl.style.cssText = 'font-weight:500; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
+      nameEl.textContent = t.title;
+
+      row.appendChild(av);
+      row.appendChild(nameEl);
+
+      row.onclick = async function() {
+        document.getElementById('forwardModal').classList.remove('open');
+        var authorName = msgToForward.fromName || (msgToForward.from ? msgToForward.from.split('@')[0] : 'Пользователь');
+
+        // Подготавливаем вложения из локального кэша media, если пересылается фото
+        var fwdAttachments = [];
+        if (Array.isArray(msgToForward.attachments)) {
+          for (var i = 0; i < msgToForward.attachments.length; i++) {
+            var att = msgToForward.attachments[i];
+            var mediaRec = att.hash ? await DB.getMedia(att.hash) : null;
+            var b64 = att.dataBase64 || (mediaRec && mediaRec.dataUrl ? mediaRec.dataUrl.split(',')[1] : '');
+            if (b64) {
+              fwdAttachments.push({
+                type: att.type || 'image/webp',
+                hash: att.hash,
+                name: att.name || 'photo.webp',
+                dataBase64: b64
+              });
+            }
+          }
+        }
+
+        try {
+          await openChat(t.chatId);
+          await window.JotChat.Sync.sendMessage(t.chatId, {
+            type: fwdAttachments.length > 0 ? 'image' : 'text',
+            text: msgToForward.text || '',
+            forwardedFrom: authorName,
+            attachments: fwdAttachments
+          });
+          setStatus('Сообщение переслано');
+        } catch (e) {
+          setStatus('Ошибка пересылки: ' + (e.message || e));
+        }
+      };
+
+      listEl.appendChild(row);
+    });
+
+    pushNavState('modal');
+    document.getElementById('forwardModal').classList.add('open');
+  }
+
+
+
+  
 // --- Контекстное меню, ответы и закреплённые сообщения ---
 function closeMsgContextMenu() {
 var menu = document.getElementById('msgContextMenu');
@@ -513,6 +601,16 @@ openMsgContextMenu(e, msgObj);
 bubbleEl.addEventListener('touchend', function() { clearTimeout(pressTimer); });
 bubbleEl.addEventListener('touchmove', function() { clearTimeout(pressTimer); });
 })(m, bubble);
+
+      // Плашка пересланного сообщения
+      if (m.forwardedFrom) {
+        var fwdDiv = document.createElement('div');
+        fwdDiv.className = 'forwarded-label';
+        fwdDiv.textContent = '↪ Переслано от ' + m.forwardedFrom;
+        bubble.appendChild(fwdDiv);
+      }
+
+  
 if (m.replyTo && m.replyTo.id) {
 var qBox = document.createElement('div');
 qBox.className = 'reply-quote-box';
@@ -1333,6 +1431,24 @@ document.getElementById('ctxReplyBtn').onclick = function() {
 if (contextTargetMsg) setReplyTarget(contextTargetMsg);
 closeMsgContextMenu();
 };
+
+    var ctxForwardBtn = document.getElementById('ctxForwardBtn');
+    if (ctxForwardBtn) {
+      ctxForwardBtn.onclick = function() {
+        var msgCopy = contextTargetMsg;
+        closeMsgContextMenu();
+        if (msgCopy) openForwardModal(msgCopy);
+      };
+    }
+
+    var closeForwardBtn = document.getElementById('closeForwardModalBtn');
+    if (closeForwardBtn) {
+      closeForwardBtn.onclick = function() {
+        document.getElementById('forwardModal').classList.remove('open');
+      };
+    }
+
+  
 document.getElementById('ctxCopyBtn').onclick = async function() {
 if (contextTargetMsg && contextTargetMsg.text) {
 await navigator.clipboard.writeText(contextTargetMsg.text);

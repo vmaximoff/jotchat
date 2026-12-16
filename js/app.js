@@ -684,6 +684,7 @@
     if (gGh) gGh.style.display = provider === 'github' ? 'block' : 'none';
   }
 
+
   async function openProfileModal() {
     var profile = await window.JotChat.DB.getProfile();
     if (profile) {
@@ -711,9 +712,14 @@
         document.getElementById('ghHubToken').value = hub.token || '';
       }
     }
+    if (typeof updateExtraHubBadge === 'function') {
+      updateExtraHubBadge(profile);
+    }
     pushNavState('modal');
     document.getElementById('profileModal').classList.add('open');
   }
+
+  
 
   async function saveProfileSettings() {
     var nick = document.getElementById('profNick').value.trim();
@@ -1052,6 +1058,73 @@ await window.JotChat.DB.initDB();
       }
     };
 
+
+    function readHubFromForm() {
+      var prov = document.getElementById('hubProvider').value;
+      var hub = { provider: prov };
+      if (prov === 'yandex') {
+        var cidEl = document.getElementById('ydHubClientId');
+        if (cidEl) hub.clientId = cidEl.value.trim();
+        hub.token = document.getElementById('ydHubToken').value.trim();
+        hub.proxy = document.getElementById('ydHubProxy').value.trim();
+        if (!hub.token) throw new Error('Введите OAuth-токен Яндекс Диска');
+      } else if (prov === 'dropbox') {
+        hub.appKey = document.getElementById('dbxHubAppKey').value.trim();
+        hub.refreshToken = document.getElementById('dbxHubRefresh').value.trim();
+        if (!hub.appKey || !hub.refreshToken) throw new Error('Заполните App Key и Refresh Token Dropbox');
+      } else if (prov === 'github') {
+        hub.owner = document.getElementById('ghHubOwner').value.trim();
+        hub.repo = document.getElementById('ghHubRepo').value.trim();
+        hub.token = document.getElementById('ghHubToken').value.trim();
+        if (!hub.owner || !hub.repo || !hub.token) throw new Error('Заполните Owner, Repo и PAT GitHub');
+      }
+      return hub;
+    }
+
+    function updateExtraHubBadge(profile) {
+      var textEl = document.getElementById('extraHubStatusText');
+      var clearBtn = document.getElementById('clearExtraHubBtn');
+      if (!textEl || !clearBtn) return;
+      var extra = (profile && Array.isArray(profile.extraHubs)) ? profile.extraHubs : [];
+      if (extra.length > 0) {
+        textEl.textContent = 'Резервный хаб: ' + extra.map(function(h) { return h.provider; }).join(', ');
+        clearBtn.style.display = 'inline-flex';
+      } else {
+        textEl.textContent = 'Резервный хаб: не подключён';
+        clearBtn.style.display = 'none';
+      }
+    }
+
+    var bindExtraBtn = document.getElementById('bindExtraHubBtn');
+    if (bindExtraBtn) {
+      bindExtraBtn.onclick = async function() {
+        var profile = await window.JotChat.DB.getProfile();
+        if (!profile) return alert('Сначала сохраните основной профиль');
+        try {
+          var newExtra = readHubFromForm();
+          profile.extraHubs = [newExtra];
+          await window.JotChat.DB.saveProfile(profile);
+          updateExtraHubBadge(profile);
+          setStatus('Резервный хаб подключён: ' + newExtra.provider);
+        } catch (e) {
+          alert(e.message);
+        }
+      };
+    }
+
+    var clearExtraBtn = document.getElementById('clearExtraHubBtn');
+    if (clearExtraBtn) {
+      clearExtraBtn.onclick = async function() {
+        var profile = await window.JotChat.DB.getProfile();
+        if (!profile) return;
+        profile.extraHubs = [];
+        await window.JotChat.DB.saveProfile(profile);
+        updateExtraHubBadge(profile);
+        setStatus('Резервный хаб отключён');
+      };
+    }
+
+  
 
     // Авторост поля ввода при наборе текста
     var msgInput = document.getElementById('messageInput');

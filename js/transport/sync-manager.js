@@ -188,14 +188,22 @@
   }
 
   // 2. Обновление карточки диалога в списке чатов
-  async function updateChatSummary(chatId, fallbackName, msg, incrementUnread) {
+   async function updateChatSummary(chatId, fallbackName, msg, incrementUnread) {
     var DB = window.JotChat.DB;
+    var myProfile = await DB.getProfile();
+    var isSaved = (myProfile && chatId === myProfile.addr);
+
     var chats = await DB.getAllChats();
     var existing = chats.find(function(c) { return c.chatId === chatId; }) || {
       chatId: chatId,
-      title: fallbackName || chatId.split('@')[0],
+      title: isSaved ? 'Избранное' : (fallbackName || chatId.split('@')[0]),
       unreadCount: 0
     };
+
+    if (isSaved) {
+      existing.title = 'Избранное';
+    }
+
 
     var previewText = msg.text
       ? msg.text

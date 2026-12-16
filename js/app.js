@@ -1367,16 +1367,16 @@ window.location.href = dbxAuthUrl + encodeURIComponent(appKey) +
 // Кнопка «Подключить Яндекс Диск (OAuth)»
 var ydOAuthBtn = document.getElementById('ydOAuthBtn');
 if (ydOAuthBtn) {
-ydOAuthBtn.onclick = function() {
-var cidEl = document.getElementById('ydHubClientId');
-var cid = cidEl ? cidEl.value.trim() : '';
-if (!cid) return alert('Сначала введите ClientID приложения из oauth.yandex.ru');
-sessionStorage.setItem('yd_temp_client_id', cid);
-var redirectUri = encodeURIComponent(window.location.origin + window.location.pathname);
-var ydAuthUrl = ['https', '://', 'oauth.', 'yandex.ru', '/authorize?response_type=token&client_id='].join('');
-window.location.href = ydAuthUrl + encodeURIComponent(cid) + '&redirect_uri=' + redirectUri;
-};
+  ydOAuthBtn.onclick = function() {
+    var cidEl = document.getElementById('ydHubClientId');
+    var cid = cidEl ? cidEl.value.trim() : '';
+    if (!cid) return alert('Сначала введите ClientID приложения из oauth.yandex.ru');
+
+    var ydAuthUrl = ['https', '://', 'oauth.', 'yandex.ru', '/authorize?response_type=token&client_id='].join('');
+    window.open(ydAuthUrl + encodeURIComponent(cid), '_blank');
+  };
 }
+
 document.getElementById('hubProvider').onchange = function(e) { toggleHubFields(e.target.value); };
 document.getElementById('openProfileBtn').onclick = openProfileModal;
 document.getElementById('closeProfileBtn').onclick = function() {

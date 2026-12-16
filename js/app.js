@@ -961,6 +961,106 @@ setStatus('Визитка скопирована (' + parsedPreview.hub.inboxPat
   pushNavState('modal');
 document.getElementById('myQrModal').classList.add('open');
 }
+
+  // Вычисление короткого отпечатка публичного ключа (первые 8 байт SHA-256)
+  async function computeKeyFingerprint(pubKeyB64) {
+    if (!pubKeyB64) return '—';
+    try {
+      var data = new TextEncoder().encode(pubKeyB64);
+      var hashBuf = await crypto.subtle.digest('SHA-256', data);
+      var bytes = new Uint8Array(hashBuf).slice(0, 8);
+      return Array.from(bytes).map(function(b) {
+        return b.toString(16).toUpperCase().padStart(2, '0');
+      }).join(':');
+    } catch (e) {
+      return '—';
+    }
+  }
+
+  async function openContactCardModal() {
+    if (!currentChatId) return;
+    var DB = window.JotChat.DB;
+    var profile = await DB.getProfile();
+
+    // Если кликнули по шапке «Избранного» — открываем свою визитку
+    if (profile && currentChatId === profile.addr) {
+      return showMyQrModal();
+    }
+
+    var contacts = await DB.getAllContacts();
+    var contact = contacts.find(function(c) { return c.addr === currentChatId; });
+    if (!contact) return;
+
+    document.getElementById('contactAliasInput').value = contact.name || '';
+    document.getElementById('ccAddrVal').textContent = contact.addr;
+
+    var hubsList = (Array.isArray(contact.hubs) && contact.hubs.length > 0)
+      ? contact.hubs
+      : [contact.hub];
+    document.getElementById('ccHubsVal').textContent = hubsList
+      .filter(Boolean)
+      .map(function(h) { return h.provider.toUpperCase(); })
+      .join(' + ');
+
+    document.getElementById('ccFingerprintVal').textContent = await computeKeyFingerprint(contact.encPubKey);
+
+    // Генерируем визитку контакта для передачи другим людям
+    var shareCardStr = window.JotChat.Protocol.buildContactCard(contact);
+    var qrBox = document.getElementById('ccQrContainer');
+    qrBox.innerHTML = '';
+    if (typeof window.renderQrSvg === 'function') {
+      var svg = window.renderQrSvg(shareCardStr);
+      qrBox.innerHTML = svg || '<div style="color:#333; font-size:12px; text-align:center;">Визитка слишком длинная для QR — используйте кнопки ниже</div>';
+    }
+
+    // Сохранение нового локального имени (ника)
+    document.getElementById('saveContactAliasBtn').onclick = async function() {
+      var newAlias = document.getElementById('contactAliasInput').value.trim();
+      if (!newAlias) return alert('Введите отображаемое имя');
+
+      contact.name = newAlias;
+      // Обновляем контакт напрямую в IndexedDB без слияния
+      await new Promise(function(resolve) {
+        var req = indexedDB.open('JotChatLocalDB', 1);
+        req.onsuccess = function(e) {
+          var tx = e.target.result.transaction('contacts', 'readwrite');
+          tx.objectStore('contacts').put(contact);
+          tx.oncomplete = resolve;
+        };
+      });
+
+      var chats = await DB.getAllChats();
+      var chat = chats.find(function(c) { return c.chatId === contact.addr; });
+      if (chat) {
+        chat.title = newAlias;
+        await DB.saveChat(chat);
+      }
+
+      document.getElementById('headerTitle').textContent = newAlias;
+      document.getElementById('headerAvatar').textContent = newAlias.charAt(0);
+      await renderChatList(document.getElementById('chatSearchInput').value);
+      setStatus('Имя контакта обновлено: ' + newAlias);
+    };
+
+    document.getElementById('copyContactShareBtn').onclick = async function() {
+      await navigator.clipboard.writeText(shareCardStr);
+      setStatus('Визитка контакта ' + contact.name + ' скопирована');
+    };
+
+    document.getElementById('insertContactToChatBtn').onclick = function() {
+      document.getElementById('contactCardModal').classList.remove('open');
+      var input = document.getElementById('messageInput');
+      input.value = (input.value ? input.value + '\n' : '') + shareCardStr;
+      autoResizeComposer();
+      input.focus();
+    };
+
+    pushNavState('modal');
+    document.getElementById('contactCardModal').classList.add('open');
+  }
+
+
+  
 function stopQrCamera() {
 if (qrMediaStream) {
 qrMediaStream.getTracks().forEach(function(t) { t.stop(); });
@@ -1117,6 +1217,22 @@ await window.JotChat.DB.initDB();
       }
     };
 
+
+      var headerInfoEl = document.querySelector('.chat-header-info');
+    if (headerInfoEl) {
+      headerInfoEl.onclick = openContactCardModal;
+    }
+    var headerAvatarEl = document.getElementById('headerAvatar');
+    if (headerAvatarEl) {
+      headerAvatarEl.style.cursor = 'pointer';
+      headerAvatarEl.onclick = openContactCardModal;
+    }
+    var closeContactCardBtn = document.getElementById('closeContactCardBtn');
+    if (closeContactCardBtn) {
+      closeContactCardBtn.onclick = function() {
+        document.getElementById('contactCardModal').classList.remove('open');
+      };
+    }
 
 
 

@@ -130,9 +130,10 @@
     if (!envelope || envelope.v !== 1 || !envelope.ciphertext) return null;
 
     // Быстрая проверка по toHint
-    var myHint = (await sha256Hex(myIdentity.addr.toLowerCase())).slice(0, 8);
-    if (envelope.toHint && envelope.toHint !== myHint) return null;
-
+  //  var myHint = (await sha256Hex(myIdentity.addr.toLowerCase())).slice(0, 8);
+  //  if (envelope.toHint && envelope.toHint !== myHint) return null;
+// DEPRECATED
+    
     try {
       var ephPubKey = await crypto.subtle.importKey(
         'spki',

@@ -413,7 +413,42 @@
                   return;
                 }
 
+                // Обработка редактирования сообщения собеседником (или с другого своего устройства)
+                if (msg.type === 'edit_message' && msg.targetMsgId) {
+                  var origMsg = await DB.getMessageById(msg.targetMsgId);
+                  if (origMsg) {
+                    var senderNick = (msg.from || '').split('@')[0];
+                    var isEditorMe = (msg.from === myProfile.addr) ||
+                                     (unsealed.senderSignPub && unsealed.senderSignPub === myProfile.signPubKey);
 
+                    // Проверяем, что редактор — действительно автор исходного сообщения (и укладывается в окно ~16 мин с учётом расхождения часов)
+                    var isSameAuthor = isEditorMe
+                      ? (origMsg.from === myProfile.addr || origMsg.isSelfCopy)
+                      : (!origMsg.isSelfCopy && origMsg.from !== myProfile.addr &&
+                         (origMsg.from === msg.from || origMsg.from.split('@')[0] === senderNick));
+
+                    var withinWindow = !origMsg.sentAt || ((msg.editedAt || Date.now()) - origMsg.sentAt <= 16 * 60 * 1000);
+
+                    if (isSameAuthor && withinWindow) {
+                      origMsg.text = msg.text || '';
+                      origMsg.editedAt = msg.editedAt || Date.now();
+                      await DB.saveMessage(origMsg);
+
+                      var allChatsForEdit = await DB.getAllChats();
+                      var targetChatEdit = allChatsForEdit.find(function(c) { return c.chatId === origMsg.chatId; });
+                      if (targetChatEdit && targetChatEdit.lastAt === origMsg.sentAt) {
+                        targetChatEdit.lastMessage = origMsg.text;
+                        await DB.saveChat(targetChatEdit);
+                      }
+
+                      if (onUpdateCallback) onUpdateCallback('message_edited', origMsg.chatId);
+                    }
+                  }
+                  return;
+                }
+
+
+                
                 
 // Дедупликация Multi-Hub: если это сообщение уже пришло из другого облака — пропускаем
 if (msg.id && await DB.getMessageById(msg.id)) {
@@ -643,13 +678,15 @@ if (onUpdateCallback) onUpdateCallback('unread_cleared', chatId);
 }
 await markChatMessagesAsRead(chatId);
 }
-window.JotChat.Sync = {
-sendMessage: sendMessage,
-retryMessage: retryMessage,
-pollInbox: pollInbox,
-startPolling: startPolling,
-stopPolling: stopPolling,
-broadcastAvatarUpdate: broadcastAvatarUpdate,  
-setActiveChat: setActiveChat
-};
+  window.JotChat.Sync = {
+    sendMessage: sendMessage,
+    retryMessage: retryMessage,
+    editMessage: editMessage,
+    broadcastAvatarUpdate: broadcastAvatarUpdate,
+    pollInbox: pollInbox,
+    startPolling: startPolling,
+    stopPolling: stopPolling,
+    setActiveChat: setActiveChat
+  };
+
 })();

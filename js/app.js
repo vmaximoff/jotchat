@@ -338,17 +338,24 @@
     currentChatId = null;
     window.JotChat.Sync.setActiveChat(null);
     setReplyTarget(null);
+    pendingAttachments = [];
+    renderPendingAttachments();
     setComposerFullscreen(false);
     document.getElementById('appShell').classList.remove('chat-open');
     renderChatList(document.getElementById('chatSearchInput').value);
   }
 
-  // 2. Открытие диалога и рендер истории сообщений
+
+
+   // 2. Открытие диалога и рендер истории сообщений
   async function openChat(chatId) {
     var DB = window.JotChat.DB;
     setReplyTarget(null);
+    pendingAttachments = [];
+    renderPendingAttachments();
     pinnedCycleIndex = 0;
     currentChatId = chatId;
+
     await window.JotChat.Sync.setActiveChat(chatId);
 
     document.getElementById('appShell').classList.add('chat-open');
@@ -753,26 +760,52 @@ if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
 })(m.replyTo.id);
 bubble.appendChild(qBox);
 }
-if (Array.isArray(m.attachments)) {
-for (var a = 0; a < m.attachments.length; a++) {
-var att = m.attachments[a];
-var mediaRec = att.hash ? await DB.getMedia(att.hash) : null;
-var src = (mediaRec && mediaRec.dataUrl) || (att.dataBase64 ? 'data:image/webp;base64,' + att.dataBase64 : '');
-if (src) {
-(function(imgSrc) {
-var img = document.createElement('img');
-img.className = 'msg-img';
-img.src = imgSrc;
-img.onclick = function() {
-document.getElementById('lightboxImg').src = imgSrc;
-pushNavState('modal');
-document.getElementById('lightboxModal').classList.add('open');
-};
-bubble.appendChild(img);
-})(src);
-}
-}
-}
+
+        if (Array.isArray(m.attachments)) {
+        for (var a = 0; a < m.attachments.length; a++) {
+          var att = m.attachments[a];
+          var mediaRec = att.hash ? await DB.getMedia(att.hash) : null;
+          var mime = att.type || (mediaRec && mediaRec.mimeType) || 'application/octet-stream';
+          var fileName = att.name || (mediaRec && mediaRec.name) || 'file';
+          var fileSize = att.size || 0;
+          var src = (mediaRec && mediaRec.dataUrl) || (att.dataBase64 ? 'data:' + mime + ';base64,' + att.dataBase64 : '');
+
+          if (!src) continue;
+
+          var isRenderableImage = mime.indexOf('image/') === 0 &&
+                                  mime.indexOf('heic') === -1 &&
+                                  mime.indexOf('heif') === -1;
+
+          if (isRenderableImage) {
+            (function(imgSrc) {
+              var img = document.createElement('img');
+              img.className = 'msg-img';
+              img.src = imgSrc;
+              img.onclick = function() {
+                document.getElementById('lightboxImg').src = imgSrc;
+                pushNavState('modal');
+                document.getElementById('lightboxModal').classList.add('open');
+              };
+              bubble.appendChild(img);
+            })(src);
+          } else {
+            var extLabel = (fileName.split('.').pop() || 'FILE').slice(0, 4);
+            var fileLink = document.createElement('a');
+            fileLink.className = 'msg-file-card';
+            fileLink.href = src;
+            fileLink.download = fileName;
+            fileLink.innerHTML =
+              '<div class="msg-file-badge">' + escapeHtml(extLabel) + '</div>' +
+              '<div class="msg-file-meta">' +
+                '<div class="msg-file-name" title="' + escapeHtml(fileName) + '">' + escapeHtml(fileName) + '</div>' +
+                '<div class="msg-file-size">' + (fileSize ? formatFileSize(fileSize) + ' • ' : '') + 'Скачать</div>' +
+              '</div>';
+            bubble.appendChild(fileLink);
+          }
+        }
+      }
+
+  
 if (m.text) {
 var textDiv = document.createElement('div');
 if (typeof renderRichInline === 'function') {
@@ -1972,10 +2005,13 @@ handleSendText();
 document.getElementById('attachPhotoBtn').onclick = function() {
 document.getElementById('attachPhotoInput').click();
 };
-document.getElementById('attachPhotoInput').onchange = function(e) {
-if (e.target.files[0]) handleAttachPhoto(e.target.files[0]);
-e.target.value = '';
-};
+    document.getElementById('attachPhotoInput').onchange = async function(e) {
+      if (e.target.files && e.target.files.length > 0) {
+        await handleFilesSelected(e.target.files);
+      }
+      e.target.value = '';
+    };
+
 document.getElementById('chatSearchInput').oninput = function(e) {
 renderChatList(e.target.value);
 };

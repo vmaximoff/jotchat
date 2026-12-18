@@ -382,12 +382,15 @@
     currentChatId = null;
     window.JotChat.Sync.setActiveChat(null);
     setReplyTarget(null);
+    setEditTarget(null);
     pendingAttachments = [];
     renderPendingAttachments();
+    cancelVoiceRecording();
     setComposerFullscreen(false);
     document.getElementById('appShell').classList.remove('chat-open');
     renderChatList(document.getElementById('chatSearchInput').value);
   }
+
 
 
 
@@ -975,6 +978,37 @@ setStatus('Ошибка повторной отправки: ' + (err.message ||
 })(m.id);
 footer.appendChild(retryBtn);
 }
+
+      // Бейджи эмодзи-реакций
+      if (m.reactions && typeof m.reactions === 'object') {
+        var counts = {};
+        var myReact = profile ? m.reactions[profile.addr] : null;
+        Object.keys(m.reactions).forEach(function(senderAddr) {
+          var em = m.reactions[senderAddr];
+          if (em) counts[em] = (counts[em] || 0) + 1;
+        });
+        var emojis = Object.keys(counts);
+        if (emojis.length > 0) {
+          var reactRow = document.createElement('div');
+          reactRow.className = 'msg-reactions-row';
+          emojis.forEach(function(em) {
+            var pill = document.createElement('button');
+            pill.type = 'button';
+            pill.className = 'reaction-pill' + (myReact === em ? ' mine' : '');
+            pill.textContent = em + (counts[em] > 1 ? ' ' + counts[em] : '');
+            (function(msgIdToReact, emojiChar) {
+              pill.onclick = function(e) {
+                e.stopPropagation();
+                window.JotChat.Sync.toggleReaction(chatId, msgIdToReact, emojiChar);
+              };
+            })(m.id, em);
+            reactRow.appendChild(pill);
+          });
+          bubble.appendChild(reactRow);
+        }
+      }
+
+  
 bubble.appendChild(footer);
 row.appendChild(bubble);
 container.appendChild(row);
@@ -1577,9 +1611,8 @@ requestAnimationFrame(scanTick);
 
 
 
-  
   // 7. Запуск цикла фоновой синхронизации
-  // 7. Запуск цикла фоновой синхронизации
+ 
   function startSyncLoop() {
     window.JotChat.Sync.startPolling(async function(event, data) {
       if (
@@ -1588,7 +1621,8 @@ requestAnimationFrame(scanTick);
         event === 'message_error' ||
         event === 'messages_read' ||
         event === 'avatar_updated' ||
-        event === 'message_edited'
+        event === 'message_edited' ||
+        event === 'reaction_updated'
       ) {
         await renderMessages(currentChatId);
         await renderChatList(document.getElementById('chatSearchInput').value);
@@ -1608,6 +1642,167 @@ requestAnimationFrame(scanTick);
   }
 
 
+
+  // --- Запись голосовых сообщений (MediaRecorder + живая волновая форма) ---
+  var voiceRecorder = null;
+  var voiceStream = null;
+  var voiceChunks = [];
+  var voiceTimerInterval = null;
+  var voiceWaveAnimId = null;
+  var voiceAudioCtx = null;
+  var voiceStartTime = 0;
+
+  function stopVoiceResources() {
+    if (voiceTimerInterval) { clearInterval(voiceTimerInterval); voiceTimerInterval = null; }
+    if (voiceWaveAnimId) { cancelAnimationFrame(voiceWaveAnimId); voiceWaveAnimId = null; }
+    if (voiceAudioCtx) { voiceAudioCtx.close().catch(function() {}); voiceAudioCtx = null; }
+    if (voiceStream) {
+      voiceStream.getTracks().forEach(function(t) { t.stop(); });
+      voiceStream = null;
+    }
+    var bar = document.getElementById('voiceRecordBar');
+    var input = document.getElementById('messageInput');
+    var recBtn = document.getElementById('recordVoiceBtn');
+    var sendBtn = document.getElementById('sendMsgBtn');
+    if (bar) bar.classList.remove('active');
+    if (input) input.style.display = '';
+    if (recBtn) recBtn.style.display = '';
+    if (sendBtn) sendBtn.style.display = '';
+  }
+
+  async function startVoiceRecording() {
+    if (!currentChatId) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      alert('Ваш браузер не поддерживает запись голосовых сообщений');
+      return;
+    }
+
+    try {
+      voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      var mimeType = '';
+      if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+        mimeType = 'audio/webm;codecs=opus';
+      } else if (MediaRecorder.isTypeSupported('audio/webm')) {
+        mimeType = 'audio/webm';
+      } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
+        mimeType = 'audio/mp4';
+      }
+
+      voiceChunks = [];
+      voiceRecorder = mimeType ? new MediaRecorder(voiceStream, { mimeType: mimeType, audioBitsPerSecond: 24000 }) : new MediaRecorder(voiceStream);
+
+      voiceRecorder.ondataavailable = function(e) {
+        if (e.data && e.data.size > 0) voiceChunks.push(e.data);
+      };
+
+      // Переключаем UI строки ввода на панель записи
+      document.getElementById('messageInput').style.display = 'none';
+      document.getElementById('recordVoiceBtn').style.display = 'none';
+      document.getElementById('sendMsgBtn').style.display = 'none';
+      document.getElementById('voiceRecordBar').classList.add('active');
+
+      voiceStartTime = Date.now();
+      var timerEl = document.getElementById('voiceRecTimer');
+      timerEl.textContent = '00:00';
+      voiceTimerInterval = setInterval(function() {
+        var sec = Math.floor((Date.now() - voiceStartTime) / 1000);
+        timerEl.textContent = ('0' + Math.floor(sec / 60)).slice(-2) + ':' + ('0' + (sec % 60)).slice(-2);
+        if (sec >= 120) finishAndSendVoice(); // Максимум 2 минуты
+      }, 300);
+
+      // Живая волновая форма на canvas
+      var AudioContextCls = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextCls) {
+        voiceAudioCtx = new AudioContextCls();
+        var srcNode = voiceAudioCtx.createMediaStreamSource(voiceStream);
+        var analyser = voiceAudioCtx.createAnalyser();
+        analyser.fftSize = 64;
+        srcNode.connect(analyser);
+        var dataArr = new Uint8Array(analyser.frequencyBinCount);
+        var canvas = document.getElementById('voiceWaveCanvas');
+        var ctx = canvas.getContext('2d');
+
+        var drawWave = function() {
+          if (!voiceAudioCtx) return;
+          analyser.getByteFrequencyData(dataArr);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = '#3390ec';
+          var bars = 24;
+          var barW = Math.floor(canvas.width / bars) - 2;
+          for (var i = 0; i < bars; i++) {
+            var val = dataArr[i % dataArr.length] || 0;
+            var h = Math.max(3, Math.round((val / 255) * canvas.height));
+            var y = Math.floor((canvas.height - h) / 2);
+            ctx.fillRect(i * (barW + 2), y, barW, h);
+          }
+          voiceWaveAnimId = requestAnimationFrame(drawWave);
+        };
+        drawWave();
+      }
+
+      voiceRecorder.start(250);
+    } catch (e) {
+      stopVoiceResources();
+      alert('Нет доступа к микрофону: ' + (e.message || e));
+    }
+  }
+
+  function cancelVoiceRecording() {
+    if (voiceRecorder && voiceRecorder.state !== 'inactive') {
+      voiceRecorder.onstop = null;
+      voiceRecorder.stop();
+    }
+    voiceChunks = [];
+    stopVoiceResources();
+  }
+
+  function finishAndSendVoice() {
+    if (!voiceRecorder || voiceRecorder.state === 'inactive') return;
+    var targetChat = currentChatId;
+    var totalSec = Math.max(1, Math.round((Date.now() - voiceStartTime) / 1000));
+    var durFormatted = ('0' + Math.floor(totalSec / 60)).slice(-2) + ':' + ('0' + (totalSec % 60)).slice(-2);
+    var recMime = voiceRecorder.mimeType || 'audio/webm';
+
+    voiceRecorder.onstop = async function() {
+      var blob = new Blob(voiceChunks, { type: recMime });
+      voiceChunks = [];
+      stopVoiceResources();
+      if (!targetChat || blob.size < 100) return;
+
+      try {
+        var ext = recMime.indexOf('mp4') !== -1 ? 'm4a' : 'webm';
+        var reader = new FileReader();
+        reader.onload = async function(ev) {
+          var base64 = ev.target.result.split(',')[1];
+          var buf = await blob.arrayBuffer();
+          var hashBuf = await crypto.subtle.digest('SHA-256', buf);
+          var hashHex = Array.from(new Uint8Array(hashBuf)).map(function(b) {
+            return ('0' + b.toString(16)).slice(-2);
+          }).join('');
+
+          await window.JotChat.Sync.sendMessage(targetChat, {
+            type: 'voice',
+            text: '',
+            attachments: [{
+              type: recMime,
+              hash: hashHex,
+              name: 'voice_' + Date.now() + '.' + ext,
+              size: blob.size,
+              duration: durFormatted,
+              dataBase64: base64
+            }]
+          });
+        };
+        reader.readAsDataURL(blob);
+      } catch (err) {
+        setStatus('Ошибка отправки голосового: ' + (err.message || err));
+      }
+    };
+
+    voiceRecorder.stop();
+  }
+
+  
   
 // 8. Привязка событий DOM при загрузке
 document.addEventListener('DOMContentLoaded', async function() {
@@ -1651,6 +1846,29 @@ await window.JotChat.DB.initDB();
       };
     }
 
+
+    // Голосовые сообщения
+    var recordVoiceBtn = document.getElementById('recordVoiceBtn');
+    if (recordVoiceBtn) recordVoiceBtn.onclick = startVoiceRecording;
+    var cancelVoiceBtn = document.getElementById('cancelVoiceBtn');
+    if (cancelVoiceBtn) cancelVoiceBtn.onclick = cancelVoiceRecording;
+    var sendVoiceBtn = document.getElementById('sendVoiceBtn');
+    if (sendVoiceBtn) sendVoiceBtn.onclick = finishAndSendVoice;
+
+    // Быстрые эмодзи-реакции в контекстном меню
+    document.querySelectorAll('.ctx-react-btn').forEach(function(btn) {
+      btn.onclick = async function(e) {
+        e.stopPropagation();
+        var emoji = btn.getAttribute('data-emoji');
+        var target = contextTargetMsg;
+        closeMsgContextMenu();
+        if (target && currentChatId && emoji) {
+          await window.JotChat.Sync.toggleReaction(currentChatId, target.id, emoji);
+        }
+      };
+    });
+
+  
   
 // Клик по шапке чата открывает карточку контакта
 var headerInfoEl = document.querySelector('.chat-header-info');

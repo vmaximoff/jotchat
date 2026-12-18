@@ -735,10 +735,11 @@ if (onUpdateCallback) onUpdateCallback('unread_cleared', chatId);
 await markChatMessagesAsRead(chatId);
 }
 
-    window.JotChat.Sync = {
+  window.JotChat.Sync = {
     sendMessage: sendMessage,
     retryMessage: retryMessage,
     editMessage: editMessage,
+    toggleReaction: toggleReaction,
     broadcastAvatarUpdate: broadcastAvatarUpdate,
     pollInbox: pollInbox,
     startPolling: startPolling,
@@ -747,4 +748,5 @@ await markChatMessagesAsRead(chatId);
   };
 
 })();
+
 

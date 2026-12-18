@@ -120,6 +120,9 @@
         </div>
         <button class="icon-btn" id="cancelReplyBtn" title="Отменить ответ" style="padding:4px;">✕</button>
       </div>
+
+      <div class="composer-attachments-bar" id="composerAttachmentsBar"></div>
+
       
 <div class="composer" id="composerBox">
   
@@ -131,7 +134,7 @@
   </div>
 
   <div class="composer-actions-row">
-    <input type="file" id="attachPhotoInput" accept="image/*" style="display:none;">
+    <input type="file" id="attachPhotoInput" multiple accept="image/*,.heic,.heif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.json,.rtf,.epub,.fb2,.zip,.rar,.7z,.tar,.gz,.mp3,.wav,.ogg,.m4a,.mp4,.webm" style="display:none;">
     <button type="button" class="icon-btn" id="attachPhotoBtn" title="Прикрепить фото (сжатие в WebP)">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
     </button>

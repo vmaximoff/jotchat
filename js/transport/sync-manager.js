@@ -604,7 +604,9 @@ pollTimer = null;
     for (var i = 0; i < msgs.length; i++) {
       var m = msgs[i];
       // Считаем входящим любое сообщение в этом диалоге, которое пришло не от нас самих
-      var isIncoming = (m.from !== myProfile.addr && !m.isSelfCopy);
+        var myNick = myProfile.addr.split('@')[0];
+      var isIncoming = (m.from !== myProfile.addr && m.from.split('@')[0] !== myNick && !m.isSelfCopy);
+
       if (isIncoming && !m.readAckSent) {
         toAckMsgs.push(m);
       }

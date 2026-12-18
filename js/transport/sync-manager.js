@@ -206,6 +206,51 @@
     }));
   }
 
+  async function toggleReaction(recipientAddr, targetMsgId, emoji) {
+    var DB = window.JotChat.DB;
+    var Protocol = window.JotChat.Protocol;
+    var myProfile = await DB.getProfile();
+    if (!myProfile) return;
+
+    var msg = await DB.getMessageById(targetMsgId);
+    if (!msg) return;
+
+    msg.reactions = msg.reactions || {};
+    var prevEmoji = msg.reactions[myProfile.addr];
+    // Повторное нажатие на ту же реакцию снимает её
+    var nextEmoji = (prevEmoji === emoji) ? '' : emoji;
+
+    if (nextEmoji) {
+      msg.reactions[myProfile.addr] = nextEmoji;
+    } else {
+      delete msg.reactions[myProfile.addr];
+    }
+    await DB.saveMessage(msg);
+    if (onUpdateCallback) onUpdateCallback('reaction_updated', msg.chatId);
+
+    var recipient = null;
+    if (recipientAddr === myProfile.addr) {
+      var myAllHubs = [myProfile.myHub].concat(myProfile.extraHubs || []).filter(Boolean).map(function(h) {
+        return Object.assign({}, h, { inboxPath: 'inbox/self' });
+      });
+      recipient = Object.assign({}, myProfile, { hub: myAllHubs[0], hubs: myAllHubs });
+    } else {
+      var contacts = await DB.getAllContacts();
+      recipient = contacts.find(function(c) { return c.addr === recipientAddr; });
+    }
+    if (!recipient) return;
+
+    var prepared = await Protocol.prepareOutgoingPackets(myProfile, recipient, {
+      type: 'reaction',
+      targetMsgId: targetMsgId,
+      emoji: nextEmoji
+    });
+
+    await Promise.all(prepared.uploadTasks.map(function(task) {
+      var driver = getDriver(task.targetHub.provider);
+      return driver.uploadEnvelope(task.targetHub, task.filename, task.envelope).catch(function() {});
+    }));
+  }
 
   
 
@@ -441,6 +486,21 @@
                   return;
                 }
 
+                // Обработка быстрой эмодзи-реакции
+                if (msg.type === 'reaction' && msg.targetMsgId) {
+                  var reactTargetMsg = await DB.getMessageById(msg.targetMsgId);
+                  if (reactTargetMsg) {
+                    reactTargetMsg.reactions = reactTargetMsg.reactions || {};
+                    if (msg.emoji) {
+                      reactTargetMsg.reactions[msg.from] = msg.emoji;
+                    } else {
+                      delete reactTargetMsg.reactions[msg.from];
+                    }
+                    await DB.saveMessage(reactTargetMsg);
+                    if (onUpdateCallback) onUpdateCallback('reaction_updated', reactTargetMsg.chatId);
+                  }
+                  return;
+                }
 
                 
                 
@@ -674,7 +734,8 @@ if (onUpdateCallback) onUpdateCallback('unread_cleared', chatId);
 }
 await markChatMessagesAsRead(chatId);
 }
-  window.JotChat.Sync = {
+
+    window.JotChat.Sync = {
     sendMessage: sendMessage,
     retryMessage: retryMessage,
     editMessage: editMessage,
@@ -686,3 +747,4 @@ await markChatMessagesAsRead(chatId);
   };
 
 })();
+

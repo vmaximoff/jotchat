@@ -801,6 +801,144 @@ body:not(.dark) .messages-scroll.has-wallpaper .msg-row.in .msg-bubble {
   transition: background 0.15s;
 }
 
+
+/* Панель выбранных вложений над полем ввода */
+.composer-attachments-bar {
+  display: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px 4px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  max-height: 140px;
+  overflow-y: auto;
+}
+.composer-attachments-bar.open {
+  display: flex;
+}
+
+.att-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 26px 6px 8px;
+  max-width: 210px;
+  font-size: 12px;
+}
+.att-chip-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.att-chip-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  background: rgba(51, 144, 236, 0.15);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 10px;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+.att-chip-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.att-chip-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.att-chip-size {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.att-chip-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Карточка документа / файла внутри пузыря сообщения */
+.msg-file-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+body:not(.dark) .msg-row.in .msg-file-card {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 0, 0, 0.1);
+}
+.msg-file-card:hover {
+  background: rgba(0, 0, 0, 0.25);
+}
+.msg-file-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+.msg-row.out .msg-file-badge {
+  background: rgba(255, 255, 255, 0.22);
+}
+.msg-file-meta {
+  min-width: 0;
+  flex: 1;
+}
+.msg-file-name {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.msg-file-size {
+  font-size: 11px;
+  opacity: 0.78;
+  margin-top: 2px;
+}
+
 .forward-target-item:hover {
   background: var(--surface-hover);
 }

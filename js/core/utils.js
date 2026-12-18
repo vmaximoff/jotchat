@@ -186,3 +186,106 @@ function compressAvatarToWebP(file, size) {
     reader.readAsDataURL(file);
   });
 }
+
+
+
+
+// Константы ограничений вложений
+var MAX_ATTACHMENTS_COUNT = 5;
+var MAX_SINGLE_FILE_BYTES = 25 * 1024 * 1024; // 25 МБ
+var MAX_TOTAL_BATCH_BYTES = 30 * 1024 * 1024; // 30 МБ
+
+var BLOCKED_EXTENSIONS = ['exe', 'bat', 'cmd', 'msi', 'apk', 'vbs', 'ps1', 'sh', 'com', 'scr'];
+var ALLOWED_EXTENSIONS = [
+  'jpg', 'jpeg', 'png', 'webp', 'gif', 'svg', 'heic', 'heif',
+  'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md', 'csv', 'json', 'rtf', 'epub', 'fb2',
+  'zip', 'rar', '7z', 'tar', 'gz',
+  'mp3', 'wav', 'ogg', 'm4a', 'mp4', 'webm'
+];
+
+function getFileExt(filename) {
+  var parts = String(filename || '').toLowerCase().split('.');
+  return parts.length > 1 ? parts.pop() : '';
+}
+
+function formatFileSize(bytes) {
+  if (!bytes || bytes <= 0) return '0 Б';
+  if (bytes < 1024) return bytes + ' Б';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' КБ';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' МБ';
+}
+
+function validateAttachmentFile(file) {
+  var ext = getFileExt(file.name);
+  if (BLOCKED_EXTENSIONS.indexOf(ext) !== -1) {
+    return 'Файл «' + file.name + '» заблокирован по соображениям безопасности (.' + ext + ')';
+  }
+  if (ALLOWED_EXTENSIONS.indexOf(ext) === -1) {
+    return 'Формат файла «' + file.name + '» не поддерживается';
+  }
+  if (file.size > MAX_SINGLE_FILE_BYTES) {
+    return 'Файл «' + file.name + '» превышает лимит 25 МБ (' + formatFileSize(file.size) + ')';
+  }
+  return null;
+}
+
+function fileToBase64AndHash(file) {
+  return new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = async function(e) {
+      var dataUrl = e.target.result;
+      var base64 = dataUrl.split(',')[1];
+      var buf = await file.arrayBuffer();
+      var hashBuf = await crypto.subtle.digest('SHA-256', buf);
+      var hashHex = Array.from(new Uint8Array(hashBuf)).map(function(b) {
+        return ('0' + b.toString(16)).slice(-2);
+      }).join('');
+      resolve({
+        hash: hashHex,
+        base64: base64,
+        dataUrl: dataUrl,
+        size: file.size
+      });
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+// Универсальная подготовка файла: фото (вкл. HEIC в Safari) сжимаются в WebP, остальное идёт как документ
+async function prepareAttachmentItem(file) {
+  var ext = getFileExt(file.name);
+  var isCompressibleImage = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'].indexOf(ext) !== -1;
+
+  if (isCompressibleImage && typeof compressImageToWebP === 'function') {
+    try {
+      var compressed = await compressImageToWebP(file);
+      var webpName = file.name.replace(/\.[^.]+$/, '') + '.webp';
+      var approxBytes = Math.round((compressed.base64.length * 3) / 4);
+      return {
+        isImagePreview: true,
+        type: 'image/webp',
+        hash: compressed.hash,
+        name: webpName,
+        size: approxBytes,
+        dataBase64: compressed.base64,
+        previewUrl: compressed.dataUrl
+      };
+    } catch (e) {
+      // Если браузер не поддерживает нативный рендер HEIC (например Chrome на ПК) — отправляем как файл
+    }
+  }
+
+  var raw = await fileToBase64AndHash(file);
+  var mime = file.type || 'application/octet-stream';
+  var isInlineImg = (ext === 'gif' || ext === 'svg');
+  return {
+    isImagePreview: isInlineImg,
+    type: mime,
+    hash: raw.hash,
+    name: file.name,
+    size: raw.size,
+    dataBase64: raw.base64,
+    previewUrl: isInlineImg ? raw.dataUrl : ''
+  };
+}

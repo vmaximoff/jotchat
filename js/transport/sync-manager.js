@@ -152,6 +152,63 @@
     });
   }
 
+
+// редактирование сообщения
+  // Редактирование отправленного сообщения (в течение 15 минут)
+  async function editMessage(recipientAddr, targetMsgId, newText) {
+    var DB = window.JotChat.DB;
+    var Protocol = window.JotChat.Protocol;
+
+    var myProfile = await DB.getProfile();
+    if (!myProfile) throw new Error('Профиль не настроен');
+
+    var existingMsg = await DB.getMessageById(targetMsgId);
+    if (!existingMsg) throw new Error('Сообщение не найдено');
+
+    var editedAt = Date.now();
+    existingMsg.text = newText;
+    existingMsg.editedAt = editedAt;
+    await DB.saveMessage(existingMsg);
+
+    // Если это последнее сообщение в диалоге — обновляем превью в левой панели
+    var chats = await DB.getAllChats();
+    var chat = chats.find(function(c) { return c.chatId === recipientAddr; });
+    if (chat && chat.lastAt === existingMsg.sentAt) {
+      chat.lastMessage = newText;
+      await DB.saveChat(chat);
+    }
+
+    if (onUpdateCallback) onUpdateCallback('message_edited', recipientAddr);
+
+    // Определяем получателя (собеседник или «Избранное»)
+    var recipient = null;
+    if (recipientAddr === myProfile.addr) {
+      var myAllHubs = [myProfile.myHub].concat(myProfile.extraHubs || []).filter(Boolean).map(function(h) {
+        return Object.assign({}, h, { inboxPath: 'inbox/self' });
+      });
+      recipient = Object.assign({}, myProfile, { hub: myAllHubs[0], hubs: myAllHubs });
+    } else {
+      var contacts = await DB.getAllContacts();
+      recipient = contacts.find(function(c) { return c.addr === recipientAddr; });
+    }
+    if (!recipient) return;
+
+    var prepared = await Protocol.prepareOutgoingPackets(myProfile, recipient, {
+      type: 'edit_message',
+      targetMsgId: targetMsgId,
+      text: newText,
+      editedAt: editedAt
+    });
+
+    await Promise.all(prepared.uploadTasks.map(function(task) {
+      var driver = getDriver(task.targetHub.provider);
+      return driver.uploadEnvelope(task.targetHub, task.filename, task.envelope).catch(function() {});
+    }));
+  }
+
+
+  
+
   // Отправка служебного подтверждения о прочтении (без создания пузыря в чате)
   async function sendReadReceipt(recipientAddr, msgIds) {
     if (!recipientAddr || !Array.isArray(msgIds) || msgIds.length === 0) return false;

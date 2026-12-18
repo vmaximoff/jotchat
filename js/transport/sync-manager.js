@@ -346,28 +346,21 @@
          
 
 
-                              // Обработка служебной квитанции о прочтении (двойная галочка)
+                            
+                      // Обработка служебной квитанции о прочтении (двойная галочка)
                 if (msg.type === 'read_receipt' && Array.isArray(msg.msgIds)) {
                   if (!msg.isSelfCopy) {
-                    var receiptSenderNick = (msg.from || '').split('@')[0];
-                    var senderContact = contactsList.find(function(c) {
-                      return c.addr === msg.from ||
-                             (unsealed.senderSignPub && c.signPubKey === unsealed.senderSignPub) ||
-                             (receiptSenderNick && c.addr.split('@')[0] === receiptSenderNick);
-                    });
-                    var targetDialogId = senderContact ? senderContact.addr : msg.from;
-
-                    var chatMsgs = await DB.getMessagesByChat(targetDialogId);
-                    var updatedAny = false;
-                    for (var r = 0; r < chatMsgs.length; r++) {
-                      if (msg.msgIds.indexOf(chatMsgs[r].id) !== -1 && chatMsgs[r].status !== 'read') {
-                        chatMsgs[r].status = 'read';
-                        await DB.saveMessage(chatMsgs[r]);
-                        updatedAny = true;
+                    var updatedChatId = null;
+                    for (var r = 0; r < msg.msgIds.length; r++) {
+                      var targetMsg = await DB.getMessageById(msg.msgIds[r]);
+                      if (targetMsg && targetMsg.status !== 'read') {
+                        targetMsg.status = 'read';
+                        await DB.saveMessage(targetMsg);
+                        updatedChatId = targetMsg.chatId;
                       }
                     }
-                    if (updatedAny && onUpdateCallback) {
-                      onUpdateCallback('messages_read', targetDialogId);
+                    if (updatedChatId && onUpdateCallback) {
+                      onUpdateCallback('messages_read', updatedChatId);
                     }
                   } else {
                     var targetSyncContact = contactsList.find(function(c) { return c.addr === msg.to; });
@@ -383,6 +376,7 @@
                   }
                   return;
                 }
+
 
 
                           // Обработка обновления аватара собеседника (или своего с другого устройства)

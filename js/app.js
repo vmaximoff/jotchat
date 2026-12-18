@@ -233,7 +233,7 @@
     });
   }
 
-  // 1. Рендер левого списка диалогов и контактов
+  // 1. Рендер левого списка диалогов, контактов и глобального поиска по сообщениям
   async function renderChatList(filterQuery) {
     var DB = window.JotChat.DB;
     var listEl = document.getElementById('chatList');
@@ -263,7 +263,7 @@
       }
     });
 
-       if (profile) {
+    if (profile) {
       if (!map[profile.addr]) {
         map[profile.addr] = {
           chatId: profile.addr,
@@ -279,8 +279,6 @@
       }
     }
 
-
-
     var items = Object.values(map).sort(function(a, b) {
       return (b.lastAt || 0) - (a.lastAt || 0);
     });
@@ -292,7 +290,7 @@
       });
     }
 
-    listEl.innerHTML = items.map(function(item) {
+    var html = items.map(function(item) {
       var isActive = (item.chatId === currentChatId);
       var letter = (item.title || item.chatId || '?').charAt(0).toUpperCase();
       var avatarInner = item.avatarUrl
@@ -319,12 +317,58 @@
       );
     }).join('');
 
+    // Глобальный полнотекстовый поиск по всем сообщениям в IndexedDB (от 2 символов)
+    if (q.length >= 2 && typeof DB.searchAllMessages === 'function') {
+      var foundMsgs = await DB.searchAllMessages(q);
+      if (foundMsgs.length > 0) {
+        html += '<div class="search-section-label">Найдено в сообщениях (' + foundMsgs.length + ')</div>';
+        html += foundMsgs.map(function(m) {
+          var chatObj = map[m.chatId];
+          var chatTitle = chatObj ? chatObj.title : m.chatId.split('@')[0];
+          var letter = (chatTitle || '?').charAt(0).toUpperCase();
+          var avatarInner = (chatObj && chatObj.avatarUrl)
+            ? '<img src="' + chatObj.avatarUrl + '" alt="">'
+            : escapeHtml(letter);
+
+          return (
+            '<div class="chat-item search-msg-hit" data-chat-id="' + escapeHtml(m.chatId) + '" data-target-msg-id="' + escapeHtml(m.id) + '">' +
+              '<div class="avatar">' + avatarInner + '</div>' +
+              '<div class="chat-meta">' +
+                '<div class="chat-top">' +
+                  '<span class="chat-title">' + escapeHtml(chatTitle) + '</span>' +
+                  '<span class="chat-time">' + formatChatListTime(m.sentAt) + '</span>' +
+                '</div>' +
+                '<div class="chat-bottom">' +
+                  '<span class="chat-preview">' + escapeHtml(m.text) + '</span>' +
+                '</div>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+    }
+
+    listEl.innerHTML = html;
+
     listEl.querySelectorAll('.chat-item').forEach(function(el) {
-      el.onclick = function() {
-        openChat(el.getAttribute('data-chat-id'));
+      el.onclick = async function() {
+        var targetChat = el.getAttribute('data-chat-id');
+        var targetMsgId = el.getAttribute('data-target-msg-id');
+        await openChat(targetChat);
+        if (targetMsgId) {
+          setTimeout(function() {
+            var msgEl = document.querySelector('[data-msg-id="' + targetMsgId + '"]');
+            if (msgEl) {
+              msgEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              msgEl.style.background = 'rgba(51, 144, 236, 0.25)';
+              setTimeout(function() { msgEl.style.background = ''; }, 1600);
+            }
+          }, 120);
+        }
       };
     });
   }
+
 
   function pushNavState(viewName) {
     try {
@@ -772,9 +816,10 @@ bubble.appendChild(qBox);
 
           if (!src) continue;
 
-          var isRenderableImage = mime.indexOf('image/') === 0 &&
+           var isRenderableImage = mime.indexOf('image/') === 0 &&
                                   mime.indexOf('heic') === -1 &&
                                   mime.indexOf('heif') === -1;
+          var isAudioNote = mime.indexOf('audio/') === 0;
 
           if (isRenderableImage) {
             (function(imgSrc) {
@@ -788,7 +833,70 @@ bubble.appendChild(qBox);
               };
               bubble.appendChild(img);
             })(src);
+          } else if (isAudioNote) {
+            (function(audioSrc, durLabel) {
+              var card = document.createElement('div');
+              card.className = 'voice-player-card';
+
+              var playBtn = document.createElement('button');
+              playBtn.type = 'button';
+              playBtn.className = 'voice-play-btn';
+              playBtn.textContent = '▶';
+
+              var trackWrap = document.createElement('div');
+              trackWrap.className = 'voice-track-wrap';
+
+              var progBar = document.createElement('div');
+              progBar.className = 'voice-progress-bar';
+              var progFill = document.createElement('div');
+              progFill.className = 'voice-progress-fill';
+              progBar.appendChild(progFill);
+
+              var durText = document.createElement('div');
+              durText.className = 'voice-duration-text';
+              durText.textContent = durLabel || 'Голосовое сообщение';
+
+              trackWrap.appendChild(progBar);
+              trackWrap.appendChild(durText);
+              card.appendChild(playBtn);
+              card.appendChild(trackWrap);
+
+              var audio = new Audio(audioSrc);
+              playBtn.onclick = function(e) {
+                e.stopPropagation();
+                if (audio.paused) {
+                  audio.play().catch(function() {});
+                  playBtn.textContent = '❚❚';
+                } else {
+                  audio.pause();
+                  playBtn.textContent = '▶';
+                }
+              };
+              audio.ontimeupdate = function() {
+                if (audio.duration && isFinite(audio.duration)) {
+                  var pct = Math.min(100, (audio.currentTime / audio.duration) * 100);
+                  progFill.style.width = pct + '%';
+                  var sec = Math.floor(audio.currentTime);
+                  durText.textContent = ('0' + Math.floor(sec / 60)).slice(-2) + ':' + ('0' + (sec % 60)).slice(-2);
+                }
+              };
+              audio.onended = function() {
+                playBtn.textContent = '▶';
+                progFill.style.width = '0%';
+                durText.textContent = durLabel || 'Голосовое сообщение';
+              };
+              progBar.onclick = function(e) {
+                e.stopPropagation();
+                if (audio.duration && isFinite(audio.duration)) {
+                  var rect = progBar.getBoundingClientRect();
+                  audio.currentTime = ((e.clientX - rect.left) / rect.width) * audio.duration;
+                }
+              };
+
+              bubble.appendChild(card);
+            })(src, att.duration || '');
           } else {
+            // Существующая карточка скачивания документа .msg-file-card
             var extLabel = (fileName.split('.').pop() || 'FILE').slice(0, 4);
             var fileLink = document.createElement('a');
             fileLink.className = 'msg-file-card';
@@ -802,6 +910,7 @@ bubble.appendChild(qBox);
               '</div>';
             bubble.appendChild(fileLink);
           }
+
         }
       }
 

@@ -4,6 +4,8 @@
   var qrMediaStream = null;
   var activeReplyMsg = null;
   var activeEditMsg = null;
+    var pendingAttachments = [];
+
   var EDIT_WINDOW_MS = 15 * 60 * 1000; // 15 минут на редактирование
   var contextTargetMsg = null;
   var pinnedCycleIndex = 0;
@@ -587,6 +589,81 @@ await updatePinnedBanner(chatId);
     document.getElementById('messageInput').focus();
   }
 
+
+  function renderPendingAttachments() {
+    var bar = document.getElementById('composerAttachmentsBar');
+    if (!bar) return;
+
+    if (pendingAttachments.length === 0) {
+      bar.classList.remove('open');
+      bar.innerHTML = '';
+      return;
+    }
+
+    bar.classList.add('open');
+    bar.innerHTML = pendingAttachments.map(function(att, idx) {
+      var ext = (att.name.split('.').pop() || 'FILE').slice(0, 4);
+      var visual = att.isImagePreview && att.previewUrl
+        ? '<img class="att-chip-thumb" src="' + att.previewUrl + '" alt="">'
+        : '<div class="att-chip-icon">' + escapeHtml(ext) + '</div>';
+
+      return (
+        '<div class="att-chip">' +
+          visual +
+          '<div class="att-chip-info">' +
+            '<div class="att-chip-name" title="' + escapeHtml(att.name) + '">' + escapeHtml(att.name) + '</div>' +
+            '<div class="att-chip-size">' + formatFileSize(att.size) + '</div>' +
+          '</div>' +
+          '<button type="button" class="att-chip-remove" data-att-idx="' + idx + '" title="Убрать">✕</button>' +
+        '</div>'
+      );
+    }).join('');
+
+    bar.querySelectorAll('.att-chip-remove').forEach(function(btn) {
+      btn.onclick = function() {
+        var removeIdx = Number(btn.getAttribute('data-att-idx'));
+        pendingAttachments.splice(removeIdx, 1);
+        renderPendingAttachments();
+      };
+    });
+  }
+
+  async function handleFilesSelected(fileList) {
+    if (!fileList || fileList.length === 0) return;
+
+    for (var i = 0; i < fileList.length; i++) {
+      if (pendingAttachments.length >= MAX_ATTACHMENTS_COUNT) {
+        alert('Можно прикрепить не более ' + MAX_ATTACHMENTS_COUNT + ' файлов за одно сообщение');
+        break;
+      }
+
+      var file = fileList[i];
+      var err = validateAttachmentFile(file);
+      if (err) {
+        alert(err);
+        continue;
+      }
+
+      var currentTotal = pendingAttachments.reduce(function(sum, a) { return sum + (a.size || 0); }, 0);
+      if (currentTotal + file.size > MAX_TOTAL_BATCH_BYTES) {
+        alert('Суммарный размер вложений в одном сообщении не должен превышать 30 МБ');
+        break;
+      }
+
+      setStatus('Подготовка файла ' + file.name + '...');
+      try {
+        var preparedItem = await prepareAttachmentItem(file);
+        pendingAttachments.push(preparedItem);
+        renderPendingAttachments();
+      } catch (e) {
+        alert('Не удалось обработать файл «' + file.name + '»: ' + (e.message || e));
+      }
+    }
+    setStatus('Онлайн • E2EE активно');
+  }
+
+  
+
   function setEditTarget(msg) {
     activeEditMsg = msg;
     if (msg) activeReplyMsg = null;
@@ -824,22 +901,35 @@ if (input) input.focus();
       return;
     }
 
-    var replyPayload = activeReplyMsg ? {
+var replyPayload = activeReplyMsg ? {
       id: activeReplyMsg.id,
       author: activeReplyMsg.fromName || activeReplyMsg.from.split('@')[0],
       text: activeReplyMsg.text || '📎 Вложение'
     } : null;
 
+    var attachmentsToSend = pendingAttachments.map(function(att) {
+      return {
+        type: att.type,
+        hash: att.hash,
+        name: att.name,
+        size: att.size,
+        dataBase64: att.dataBase64
+      };
+    });
+
     input.value = '';
+    pendingAttachments = [];
+    renderPendingAttachments();
     setComposerFullscreen(false);
     autoResizeComposer();
     setReplyTarget(null);
 
     try {
       await window.JotChat.Sync.sendMessage(currentChatId, {
-        type: 'text',
+        type: attachmentsToSend.length > 0 ? 'file' : 'text',
         text: text,
-        replyTo: replyPayload
+        replyTo: replyPayload,
+        attachments: attachmentsToSend
       });
     } catch (e) {
       setStatus('Ошибка отправки: ' + (e.message || e));

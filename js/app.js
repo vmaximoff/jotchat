@@ -2002,15 +2002,36 @@ e.preventDefault();
 handleSendText();
 }
 };
-document.getElementById('attachPhotoBtn').onclick = function() {
-document.getElementById('attachPhotoInput').click();
-};
-    document.getElementById('attachPhotoInput').onchange = async function(e) {
-      if (e.target.files && e.target.files.length > 0) {
-        await handleFilesSelected(e.target.files);
-      }
-      e.target.value = '';
-    };
+    // Кнопка «Фото / Видео» (открывает галерею)
+    var attachMediaBtn = document.getElementById('attachMediaBtn');
+    var attachMediaInput = document.getElementById('attachMediaInput');
+    if (attachMediaBtn && attachMediaInput) {
+      attachMediaBtn.onclick = function() {
+        attachMediaInput.click();
+      };
+      attachMediaInput.onchange = async function(e) {
+        if (e.target.files && e.target.files.length > 0) {
+          await handleFilesSelected(e.target.files);
+        }
+        e.target.value = '';
+      };
+    }
+
+    // Кнопка «Файл» (открывает системный проводник без дублей и диктофона)
+    var attachFileBtn = document.getElementById('attachFileBtn');
+    var attachFileInput = document.getElementById('attachFileInput');
+    if (attachFileBtn && attachFileInput) {
+      attachFileBtn.onclick = function() {
+        attachFileInput.click();
+      };
+      attachFileInput.onchange = async function(e) {
+        if (e.target.files && e.target.files.length > 0) {
+          await handleFilesSelected(e.target.files);
+        }
+        e.target.value = '';
+      };
+    }
+
 
 document.getElementById('chatSearchInput').oninput = function(e) {
 renderChatList(e.target.value);

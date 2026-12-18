@@ -116,9 +116,13 @@
       return (r || []).sort(function(a, b) { return (b.lastAt || 0) - (a.lastAt || 0); });
     });
   }
+
+  
   function saveChat(chat) {
     return dbOp('chats', 'readwrite', function(s) { return s.put(chat); });
   }
+  
+  
   function getMessagesByChat(chatId) {
     return new Promise(function(resolve) {
       if (!db) return resolve([]);
@@ -133,6 +137,26 @@
       req.onerror = function() { resolve([]); };
     });
   }
+
+  function searchAllMessages(query) {
+    var q = String(query || '').trim().toLowerCase();
+    if (!q || !db) return Promise.resolve([]);
+    return new Promise(function(resolve) {
+      var tx = db.transaction('messages', 'readonly');
+      var req = tx.objectStore('messages').getAll();
+      req.onsuccess = function() {
+        var all = req.result || [];
+        var matched = all.filter(function(m) {
+          return m.text && m.text.toLowerCase().indexOf(q) !== -1;
+        });
+        matched.sort(function(a, b) { return (b.sentAt || 0) - (a.sentAt || 0); });
+        resolve(matched.slice(0, 40));
+      };
+      req.onerror = function() { resolve([]); };
+    });
+  }
+
+  
   function getMessageById(msgId) {
     return dbOp('messages', 'readonly', function(s) { return s.get(msgId); });
   }
@@ -180,6 +204,7 @@
     getMessageById: getMessageById,
     saveMessage: saveMessage,
     deleteMessage: deleteMessage,
+    searchAllMessages: searchAllMessages,
     deleteChatAndHistory: deleteChatAndHistory,
     getMedia: getMedia,
     saveMedia: saveMedia,

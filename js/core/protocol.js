@@ -282,6 +282,7 @@
             replyTo: payloadData.replyTo || null,
       forwardedFrom: payloadData.forwardedFrom || null,
       targetMsgId: payloadData.targetMsgId || null,
+         emoji: payloadData.emoji || null,
       editedAt: payloadData.editedAt || null,
       msgIds: payloadData.msgIds || null,
       attachments: payloadData.attachments || [],

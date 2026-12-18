@@ -3,6 +3,8 @@
   var currentChatId = null;
   var qrMediaStream = null;
   var activeReplyMsg = null;
+  var activeEditMsg = null;
+  var EDIT_WINDOW_MS = 15 * 60 * 1000; // 15 минут на редактирование
   var contextTargetMsg = null;
   var pinnedCycleIndex = 0;
 
@@ -470,28 +472,46 @@ if (Array.isArray(chat.pinnedMsgIds)) return chat.pinnedMsgIds;
 if (chat.pinnedMsgId) return [chat.pinnedMsgId];
 return [];
 }
-async function openMsgContextMenu(e, msg) {
-if (e && e.preventDefault) e.preventDefault();
-contextTargetMsg = msg;
-var menu = document.getElementById('msgContextMenu');
-if (!menu) return;
-document.getElementById('ctxCopyBtn').style.display = msg.text ? 'flex' : 'none';
-var chats = await window.JotChat.DB.getAllChats();
-var chat = chats.find(function(c) { return c.chatId === currentChatId; });
-var pinnedIds = getChatPinnedIds(chat);
-var isAlreadyPinned = pinnedIds.indexOf(msg.id) !== -1;
-var pinLabel = document.getElementById('ctxPinLabel');
-if (pinLabel) pinLabel.textContent = isAlreadyPinned ? 'Открепить' : 'Закрепить';
-menu.classList.add('open');
-var clientX = (e.touches && e.touches[0]) ? e.touches[0].clientX : (e.clientX || 100);
-var clientY = (e.touches && e.touches[0]) ? e.touches[0].clientY : (e.clientY || 100);
-var menuW = menu.offsetWidth || 180;
-var menuH = menu.offsetHeight || 165;
-var left = Math.min(clientX, window.innerWidth - menuW - 12);
-var top = Math.min(clientY, window.innerHeight - menuH - 12);
-menu.style.left = Math.max(12, left) + 'px';
-menu.style.top = Math.max(12, top) + 'px';
-}
+
+  
+  async function openMsgContextMenu(e, msg) {
+    if (e && e.preventDefault) e.preventDefault();
+    contextTargetMsg = msg;
+    var menu = document.getElementById('msgContextMenu');
+    if (!menu) return;
+
+    var profile = await window.JotChat.DB.getProfile();
+    var isOut = profile && (msg.from === profile.addr || msg.isSelfCopy);
+    var canEdit = isOut && !!msg.text && msg.status !== 'error' && msg.sentAt && (Date.now() - msg.sentAt <= EDIT_WINDOW_MS);
+
+    var editBtn = document.getElementById('ctxEditBtn');
+    if (editBtn) editBtn.style.display = canEdit ? 'flex' : 'none';
+    document.getElementById('ctxCopyBtn').style.display = msg.text ? 'flex' : 'none';
+
+    var chats = await window.JotChat.DB.getAllChats();
+    var chat = chats.find(function(c) { return c.chatId === currentChatId; });
+    var pinnedIds = getChatPinnedIds(chat);
+    var isAlreadyPinned = pinnedIds.indexOf(msg.id) !== -1;
+    var pinLabel = document.getElementById('ctxPinLabel');
+    if (pinLabel) pinLabel.textContent = isAlreadyPinned ? 'Открепить' : 'Закрепить';
+
+    menu.classList.add('open');
+
+    var clientX = (e.touches && e.touches[0]) ? e.touches[0].clientX : (e.clientX || 100);
+    var clientY = (e.touches && e.touches[0]) ? e.touches[0].clientY : (e.clientY || 100);
+
+    var menuW = menu.offsetWidth || 180;
+    var menuH = menu.offsetHeight || 195;
+    var left = Math.min(clientX, window.innerWidth - menuW - 12);
+    var top = Math.min(clientY, window.innerHeight - menuH - 12);
+
+    menu.style.left = Math.max(12, left) + 'px';
+    menu.style.top = Math.max(12, top) + 'px';
+  }
+
+
+
+  
 async function updatePinnedBanner(chatId) {
 var banner = document.getElementById('pinnedBanner');
 if (!banner || !chatId) return;
@@ -552,18 +572,41 @@ await window.JotChat.DB.saveChat(chat);
 await updatePinnedBanner(chatId);
 };
 }
-function setReplyTarget(msg) {
-activeReplyMsg = msg;
-var bar = document.getElementById('composerReplyBar');
-if (!msg) {
-bar.classList.remove('open');
-return;
-}
-document.getElementById('replyBarAuthor').textContent = 'Ответ для ' + (msg.fromName || msg.from.split('@')[0]);
-document.getElementById('replyBarText').textContent = msg.text || '📎 Вложение';
-bar.classList.add('open');
-document.getElementById('messageInput').focus();
-}
+  
+  function setReplyTarget(msg) {
+    activeReplyMsg = msg;
+    if (msg) activeEditMsg = null;
+    var bar = document.getElementById('composerReplyBar');
+    if (!msg) {
+      bar.classList.remove('open');
+      return;
+    }
+    document.getElementById('replyBarAuthor').textContent = 'Ответ для ' + (msg.fromName || msg.from.split('@')[0]);
+    document.getElementById('replyBarText').textContent = msg.text || '📎 Вложение';
+    bar.classList.add('open');
+    document.getElementById('messageInput').focus();
+  }
+
+  function setEditTarget(msg) {
+    activeEditMsg = msg;
+    if (msg) activeReplyMsg = null;
+    var bar = document.getElementById('composerReplyBar');
+    var input = document.getElementById('messageInput');
+    if (!msg) {
+      bar.classList.remove('open');
+      return;
+    }
+    document.getElementById('replyBarAuthor').textContent = 'Редактирование сообщения';
+    document.getElementById('replyBarText').textContent = msg.text || '';
+    bar.classList.add('open');
+    input.value = msg.text || '';
+    autoResizeComposer();
+    input.focus();
+  }
+
+
+
+  
 async function renderMessages(chatId) {
 if (!chatId || chatId !== currentChatId) return;
 var DB = window.JotChat.DB;
@@ -666,7 +709,12 @@ var footer = document.createElement('div');
 footer.className = 'msg-footer';
 var timeSpan = document.createElement('span');
 timeSpan.style.cssText = 'display:inline-flex; align-items:center; gap:3px;';
-var timeStr = formatTime(m.sentAt);
+   
+      var timeSpan = document.createElement('span');
+      timeSpan.style.cssText = 'display:inline-flex; align-items:center; gap:3px;';
+      var timeStr = (m.editedAt ? 'изм. ' : '') + formatTime(m.sentAt);
+
+
 
       if (isOut) {
         var outSvg = '';
@@ -743,30 +791,63 @@ pushNavState('composer_full');
 autoResizeComposer();
 if (input) input.focus();
 }
+  
 // 3. Отправка текста или сжатого WebP-фото
-async function handleSendText() {
-var input = document.getElementById('messageInput');
-var text = input.value.trim();
-if (!text || !currentChatId) return;
-var replyPayload = activeReplyMsg ? {
-id: activeReplyMsg.id,
-author: activeReplyMsg.fromName || activeReplyMsg.from.split('@')[0],
-text: activeReplyMsg.text || '📎 Вложение'
-} : null;
-input.value = '';
-setComposerFullscreen(false);
-autoResizeComposer();
-setReplyTarget(null);
-try {
-await window.JotChat.Sync.sendMessage(currentChatId, {
-type: 'text',
-text: text,
-replyTo: replyPayload
-});
-} catch (e) {
-setStatus('Ошибка отправки: ' + (e.message || e));
-}
-}
+  
+  async function handleSendText() {
+    var input = document.getElementById('messageInput');
+    var text = input.value.trim();
+    if (!text || !currentChatId) return;
+
+    // Если активен режим редактирования сообщения
+    if (activeEditMsg) {
+      var msgToEdit = activeEditMsg;
+      if (Date.now() - msgToEdit.sentAt > EDIT_WINDOW_MS) {
+        alert('Время редактирования (15 минут) истекло');
+        setEditTarget(null);
+        input.value = '';
+        autoResizeComposer();
+        return;
+      }
+
+      input.value = '';
+      setComposerFullscreen(false);
+      autoResizeComposer();
+      setEditTarget(null);
+
+      try {
+        await window.JotChat.Sync.editMessage(currentChatId, msgToEdit.id, text);
+        setStatus('Сообщение изменено');
+      } catch (e) {
+        setStatus('Ошибка редактирования: ' + (e.message || e));
+      }
+      return;
+    }
+
+    var replyPayload = activeReplyMsg ? {
+      id: activeReplyMsg.id,
+      author: activeReplyMsg.fromName || activeReplyMsg.from.split('@')[0],
+      text: activeReplyMsg.text || '📎 Вложение'
+    } : null;
+
+    input.value = '';
+    setComposerFullscreen(false);
+    autoResizeComposer();
+    setReplyTarget(null);
+
+    try {
+      await window.JotChat.Sync.sendMessage(currentChatId, {
+        type: 'text',
+        text: text,
+        replyTo: replyPayload
+      });
+    } catch (e) {
+      setStatus('Ошибка отправки: ' + (e.message || e));
+    }
+  }
+
+
+  
 async function handleAttachPhoto(file) {
 if (!file || !currentChatId) return;
 setStatus('Сжатие фото в WebP...');
@@ -1266,6 +1347,7 @@ requestAnimationFrame(scanTick);
 
   
   // 7. Запуск цикла фоновой синхронизации
+  // 7. Запуск цикла фоновой синхронизации
   function startSyncLoop() {
     window.JotChat.Sync.startPolling(async function(event, data) {
       if (
@@ -1273,7 +1355,8 @@ requestAnimationFrame(scanTick);
         event === 'message_delivered' ||
         event === 'message_error' ||
         event === 'messages_read' ||
-        event === 'avatar_updated'
+        event === 'avatar_updated' ||
+        event === 'message_edited'
       ) {
         await renderMessages(currentChatId);
         await renderChatList(document.getElementById('chatSearchInput').value);
@@ -1291,6 +1374,7 @@ requestAnimationFrame(scanTick);
     });
     setStatus('Онлайн • E2EE активно');
   }
+
 
   
 // 8. Привязка событий DOM при загрузке
@@ -1416,9 +1500,20 @@ setStatus('Диалог удалён');
 document.addEventListener('click', function(e) {
 if (!e.target.closest('#msgContextMenu')) closeMsgContextMenu();
 });
-document.getElementById('cancelReplyBtn').onclick = function() {
-setReplyTarget(null);
-};
+
+  
+    document.getElementById('cancelReplyBtn').onclick = function() {
+      if (activeEditMsg) {
+        document.getElementById('messageInput').value = '';
+        autoResizeComposer();
+        setEditTarget(null);
+      } else {
+        setReplyTarget(null);
+      }
+    };
+
+
+  
 document.getElementById('unpinMsgBtn').onclick = async function(e) {
 e.stopPropagation();
 if (!currentChatId) return;
@@ -1430,10 +1525,22 @@ await window.JotChat.DB.saveChat(chat);
 await updatePinnedBanner(currentChatId);
 }
 };
+  
 document.getElementById('ctxReplyBtn').onclick = function() {
 if (contextTargetMsg) setReplyTarget(contextTargetMsg);
 closeMsgContextMenu();
 };
+
+    var ctxEditBtn = document.getElementById('ctxEditBtn');
+    if (ctxEditBtn) {
+      ctxEditBtn.onclick = function() {
+        if (contextTargetMsg) setEditTarget(contextTargetMsg);
+        closeMsgContextMenu();
+      };
+    }
+
+
+  
 
     var ctxForwardBtn = document.getElementById('ctxForwardBtn');
     if (ctxForwardBtn) {

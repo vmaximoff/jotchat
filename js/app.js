@@ -426,7 +426,8 @@ document.getElementById('headerTitle').textContent = title;
 document.getElementById('headerSub').textContent = chatId + ' • E2EE';
 setAvatarContent(document.getElementById('headerAvatar'), title, avatarUrl);
 await renderChatList(document.getElementById('chatSearchInput').value);
-await renderMessages(chatId);
+    await renderMessages(chatId, { forceBottom: true });
+
 }
 
   async function openForwardModal(msgToForward) {
@@ -738,48 +739,63 @@ await updatePinnedBanner(chatId);
 
 
   
-async function renderMessages(chatId) {
-if (!chatId || chatId !== currentChatId) return;
-var DB = window.JotChat.DB;
-var profile = await DB.getProfile();
-var msgs = await DB.getMessagesByChat(chatId);
-var container = document.getElementById('messagesContainer');
-container.innerHTML = '';
-await updatePinnedBanner(chatId);
-var lastDayStart = null;
-for (var i = 0; i < msgs.length; i++) {
-var m = msgs[i];
-if (m.sentAt) {
-var currentDayStart = getDayStartTs(m.sentAt);
-if (currentDayStart !== lastDayStart) {
-var divider = document.createElement('div');
-divider.className = 'date-divider';
-divider.textContent = formatDateSeparator(m.sentAt);
-container.appendChild(divider);
-lastDayStart = currentDayStart;
-}
-}
-var isOut = profile && (m.from === profile.addr || m.isSelfCopy);
-var row = document.createElement('div');
-row.className = 'msg-row ' + (isOut ? 'out' : 'in');
-row.setAttribute('data-msg-id', m.id);
-var bubble = document.createElement('div');
-bubble.className = 'msg-bubble';
-(function(msgObj, bubbleEl) {
-bubbleEl.oncontextmenu = function(e) {
-openMsgContextMenu(e, msgObj);
-};
-var pressTimer = null;
-bubbleEl.addEventListener('touchstart', function(e) {
-pressTimer = setTimeout(function() {
-openMsgContextMenu(e, msgObj);
-}, 500);
-}, { passive: false });
-bubbleEl.addEventListener('touchend', function() { clearTimeout(pressTimer); });
-bubbleEl.addEventListener('touchmove', function() { clearTimeout(pressTimer); });
-})(m, bubble);
+  async function renderMessages(chatId, options) {
+    if (!chatId || chatId !== currentChatId) return;
+    options = options || {};
+    var DB = window.JotChat.DB;
+    var profile = await DB.getProfile();
+    var msgs = await DB.getMessagesByChat(chatId);
+    var container = document.getElementById('messagesContainer');
+    if (!container || chatId !== currentChatId) return;
 
-      // Плашка пересланного сообщения
+    // Запоминаем, находился ли пользователь в самом низу ленты до перерисовки
+    var prevScrollTop = container.scrollTop;
+    var prevScrollHeight = container.scrollHeight;
+    var wasAtBottom = (prevScrollHeight - prevScrollTop - container.clientHeight) < 90;
+
+    await updatePinnedBanner(chatId);
+
+    // Собираем весь DOM в невидимый фрагмент (без мигания живой ленты)
+    var frag = document.createDocumentFragment();
+    var lastDayStart = null;
+
+    for (var i = 0; i < msgs.length; i++) {
+      var m = msgs[i];
+
+      if (m.sentAt) {
+        var currentDayStart = getDayStartTs(m.sentAt);
+        if (currentDayStart !== lastDayStart) {
+          var divider = document.createElement('div');
+          divider.className = 'date-divider';
+          divider.textContent = formatDateSeparator(m.sentAt);
+          frag.appendChild(divider);
+          lastDayStart = currentDayStart;
+        }
+      }
+
+      var isOut = profile && (m.status !== 'received') && (m.from === profile.addr || m.isSelfCopy);
+
+      var row = document.createElement('div');
+      row.className = 'msg-row ' + (isOut ? 'out' : 'in');
+      row.setAttribute('data-msg-id', m.id);
+
+      var bubble = document.createElement('div');
+      bubble.className = 'msg-bubble';
+
+      (function(msgObj, bubbleEl) {
+        bubbleEl.oncontextmenu = function(e) {
+          openMsgContextMenu(e, msgObj);
+        };
+        var pressTimer = null;
+        bubbleEl.addEventListener('touchstart', function(e) {
+          pressTimer = setTimeout(function() {
+            openMsgContextMenu(e, msgObj);
+          }, 500);
+        }, { passive: false });
+        bubbleEl.addEventListener('touchend', function() { clearTimeout(pressTimer); });
+        bubbleEl.addEventListener('touchmove', function() { clearTimeout(pressTimer); });
+      })(m, bubble);
+
       if (m.forwardedFrom) {
         var fwdDiv = document.createElement('div');
         fwdDiv.className = 'forwarded-label';
@@ -787,28 +803,23 @@ bubbleEl.addEventListener('touchmove', function() { clearTimeout(pressTimer); })
         bubble.appendChild(fwdDiv);
       }
 
-  
-if (m.replyTo && m.replyTo.id) {
-var qBox = document.createElement('div');
-qBox.className = 'reply-quote-box';
+      if (m.replyTo && m.replyTo.id) {
+        var qBox = document.createElement('div');
+        qBox.className = 'reply-quote-box';
+        qBox.innerHTML =
+          '<div class="reply-quote-author">' + escapeHtml(m.replyTo.author || '') + '</div>' +
+          '<div class="reply-quote-text">' + escapeHtml(m.replyTo.text || '📎 Вложение') + '</div>';
+        (function(replyId) {
+          qBox.onclick = function(e) {
+            e.stopPropagation();
+            var targetEl = document.querySelector('[data-msg-id="' + replyId + '"]');
+            if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          };
+        })(m.replyTo.id);
+        bubble.appendChild(qBox);
+      }
 
-qBox.innerHTML =
-  '<div class="reply-quote-author">' + escapeHtml(m.replyTo.author || '') + '</div>' +
-  '<div class="reply-quote-text">' + escapeHtml(m.replyTo.text || '📎 Вложение') + '</div>';
-
-  
-
-(function(replyId) {
-qBox.onclick = function(e) {
-e.stopPropagation();
-var targetEl = document.querySelector('[data-msg-id="' + replyId + '"]');
-if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-};
-})(m.replyTo.id);
-bubble.appendChild(qBox);
-}
-
-        if (Array.isArray(m.attachments)) {
+      if (Array.isArray(m.attachments)) {
         for (var a = 0; a < m.attachments.length; a++) {
           var att = m.attachments[a];
           var mediaRec = att.hash ? await DB.getMedia(att.hash) : null;
@@ -819,7 +830,7 @@ bubble.appendChild(qBox);
 
           if (!src) continue;
 
-           var isRenderableImage = mime.indexOf('image/') === 0 &&
+          var isRenderableImage = mime.indexOf('image/') === 0 &&
                                   mime.indexOf('heic') === -1 &&
                                   mime.indexOf('heif') === -1;
           var isAudioNote = mime.indexOf('audio/') === 0;
@@ -899,7 +910,6 @@ bubble.appendChild(qBox);
               bubble.appendChild(card);
             })(src, att.duration || '');
           } else {
-            // Существующая карточка скачивания документа .msg-file-card
             var extLabel = (fileName.split('.').pop() || 'FILE').slice(0, 4);
             var fileLink = document.createElement('a');
             fileLink.className = 'msg-file-card';
@@ -913,73 +923,19 @@ bubble.appendChild(qBox);
               '</div>';
             bubble.appendChild(fileLink);
           }
-
         }
       }
 
-  
-if (m.text) {
-var textDiv = document.createElement('div');
-if (typeof renderRichInline === 'function') {
-renderRichInline(textDiv, m.text, true);
-} else {
-textDiv.textContent = m.text;
-}
-bubble.appendChild(textDiv);
-}
-var footer = document.createElement('div');
-footer.className = 'msg-footer';
-var timeSpan = document.createElement('span');
-timeSpan.style.cssText = 'display:inline-flex; align-items:center; gap:3px;';
-   
-      var timeSpan = document.createElement('span');
-      timeSpan.style.cssText = 'display:inline-flex; align-items:center; gap:3px;';
-      var timeStr = (m.editedAt ? 'изм. ' : '') + formatTime(m.sentAt);
-
-
-
-      if (isOut) {
-        var outSvg = '';
-        if (m.status === 'sending') {
-          outSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>';
-        } else if (m.status === 'error') {
-          outSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ff6b6b" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
-        } else if (m.status === 'read') {
-          outSvg = '<svg width="16" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Прочитано"><polyline points="18 6 7 17 2 12"/><polyline points="22 10 13.5 18.5 11 16"/></svg>';
+      if (m.text) {
+        var textDiv = document.createElement('div');
+        if (typeof renderRichInline === 'function') {
+          renderRichInline(textDiv, m.text, true);
         } else {
-          outSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Отправлено"><polyline points="20 6 9 17 4 12"/></svg>';
+          textDiv.textContent = m.text;
         }
-        timeSpan.innerHTML = timeStr + ' ' + outSvg;
-      } else if (m.verified) {
-        var lockSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Подпись ECDSA подтверждена"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-        timeSpan.innerHTML = timeStr + ' ' + lockSvg;
-      } else {
-        timeSpan.textContent = timeStr;
+        bubble.appendChild(textDiv);
       }
 
-  
-footer.appendChild(timeSpan);
-if (isOut && m.status === 'error') {
-var retryBtn = document.createElement('button');
-retryBtn.textContent = '↻ Повторить';
-retryBtn.title = m.errorText || 'Повторить отправку';
-retryBtn.style.cssText = 'background:rgba(229,57,53,0.18); color:#ff6b6b; border:1px solid rgba(229,57,53,0.4); border-radius:6px; padding:1px 6px; font-size:11px; cursor:pointer; margin-left:4px;';
-(function(idToRetry) {
-retryBtn.onclick = async function(e) {
-e.stopPropagation();
-retryBtn.disabled = true;
-try {
-await window.JotChat.Sync.retryMessage(idToRetry);
-setStatus('Сообщение отправлено');
-} catch (err) {
-setStatus('Ошибка повторной отправки: ' + (err.message || err));
-}
-};
-})(m.id);
-footer.appendChild(retryBtn);
-}
-
-      // Бейджи эмодзи-реакций
       if (m.reactions && typeof m.reactions === 'object') {
         var counts = {};
         var myReact = profile ? m.reactions[profile.addr] : null;
@@ -1008,13 +964,75 @@ footer.appendChild(retryBtn);
         }
       }
 
+      var footer = document.createElement('div');
+      footer.className = 'msg-footer';
+
+      var timeSpan = document.createElement('span');
+      timeSpan.style.cssText = 'display:inline-flex; align-items:center; gap:3px;';
+      var timeStr = (m.editedAt ? 'изм. ' : '') + formatTime(m.sentAt);
+
+      if (isOut) {
+        var outSvg = '';
+        if (m.status === 'sending') {
+          outSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>';
+        } else if (m.status === 'error') {
+          outSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ff6b6b" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+        } else if (m.status === 'read') {
+          outSvg = '<svg width="16" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Прочитано"><polyline points="18 6 7 17 2 12"/><polyline points="22 10 13.5 18.5 11 16"/></svg>';
+        } else {
+          outSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Отправлено"><polyline points="20 6 9 17 4 12"/></svg>';
+        }
+        timeSpan.innerHTML = timeStr + ' ' + outSvg;
+      } else if (m.verified) {
+        var lockSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="Подпись ECDSA подтверждена"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+        timeSpan.innerHTML = timeStr + ' ' + lockSvg;
+      } else {
+        timeSpan.textContent = timeStr;
+      }
+      footer.appendChild(timeSpan);
+
+      if (isOut && m.status === 'error') {
+        var retryBtn = document.createElement('button');
+        retryBtn.textContent = '↻ Повторить';
+        retryBtn.title = m.errorText || 'Повторить отправку';
+        retryBtn.style.cssText = 'background:rgba(229,57,53,0.18); color:#ff6b6b; border:1px solid rgba(229,57,53,0.4); border-radius:6px; padding:1px 6px; font-size:11px; cursor:pointer; margin-left:4px;';
+        (function(idToRetry) {
+          retryBtn.onclick = async function(e) {
+            e.stopPropagation();
+            retryBtn.disabled = true;
+            try {
+              await window.JotChat.Sync.retryMessage(idToRetry);
+              setStatus('Сообщение отправлено');
+            } catch (err) {
+              setStatus('Ошибка повторной отправки: ' + (err.message || err));
+            }
+          };
+        })(m.id);
+        footer.appendChild(retryBtn);
+      }
+
+      bubble.appendChild(footer);
+      row.appendChild(bubble);
+      frag.appendChild(row);
+    }
+
+    // Атомарная замена DOM без пустого кадра
+    container.replaceChildren(frag);
+
+    // Прокручиваем вниз только при открытии чата или если пользователь был внизу ленты
+    if (options.forceBottom || wasAtBottom) {
+      container.scrollTop = container.scrollHeight;
+    } else {
+      container.scrollTop = prevScrollTop;
+    }
+  }
+
+
+
+
+
+
   
-bubble.appendChild(footer);
-row.appendChild(bubble);
-container.appendChild(row);
-}
-container.scrollTop = container.scrollHeight;
-}
 // --- Авторост поля ввода и полноэкранный режим ---
 function autoResizeComposer() {
 var input = document.getElementById('messageInput');

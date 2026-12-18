@@ -28,7 +28,7 @@
       <button class="icon-btn" id="openProfileBtn" title="Мой профиль и облако">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
       </button>
-      <input type="text" class="search-input" id="chatSearchInput" placeholder="Поиск диалогов...">
+      
       <button class="icon-btn" id="myQrBtn" title="Моя QR-визитка">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2"/></svg>
       </button>
@@ -44,7 +44,11 @@
 </button>
 
     </div>
-
+    
+<div class="sidebar-search-row">
+  <input type="text" class="search-input" id="chatSearchInput" placeholder="Поиск чатов и сообщений...">
+</div>
+    
     <div class="chat-list" id="chatList"></div>
 
 <!-- Плашка автообновления приложения -->
@@ -153,6 +157,20 @@
     <button type="button" class="icon-btn" id="expandComposerBtn" title="На весь экран" style="display:none;">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
     </button>
+
+    <!-- Панель активной записи голоса -->
+<div class="voice-record-bar" id="voiceRecordBar">
+  <span class="voice-rec-dot"></span>
+  <span class="voice-rec-timer" id="voiceRecTimer">00:00</span>
+  <canvas class="voice-wave-canvas" id="voiceWaveCanvas" width="140" height="26"></canvas>
+  <button type="button" class="btn-secondary" id="cancelVoiceBtn" style="padding:4px 8px; font-size:11.5px;">Отмена</button>
+  <button type="button" class="btn-primary" id="sendVoiceBtn" style="padding:4px 10px; font-size:11.5px;">Отправить</button>
+</div>
+
+<button type="button" class="icon-btn" id="recordVoiceBtn" title="Записать голосовое сообщение">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+</button>
+
 
     <button type="button" class="send-btn" id="sendMsgBtn" title="Отправить">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
@@ -438,6 +456,17 @@
 
 <!-- КОНТЕКСТНОЕ МЕНЮ СООБЩЕНИЯ (SVG В СТИЛЕ TELEGRAM) -->
 <div class="context-menu" id="msgContextMenu">
+
+<div class="ctx-reactions-bar" id="ctxReactionsBar">
+  <button type="button" class="ctx-react-btn" data-emoji="👍">👍</button>
+  <button type="button" class="ctx-react-btn" data-emoji="❤️">❤️</button>
+  <button type="button" class="ctx-react-btn" data-emoji="😂">😂</button>
+  <button type="button" class="ctx-react-btn" data-emoji="😮">😮</button>
+  <button type="button" class="ctx-react-btn" data-emoji="😢">😢</button>
+  <button type="button" class="ctx-react-btn" data-emoji="🔥">🔥</button>
+</div>
+
+  
   <button class="ctx-item" id="ctxReplyBtn">
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>
     <span>Ответить</span>
